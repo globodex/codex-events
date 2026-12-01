@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import type { ApiDataResponse } from '~/lib/api'
 import { normalizeApiError } from '~/lib/api'
-import type { AccountEventCertificatesPage } from '#shared/domains/events/account-event-certificates-page'
-import type { AdminApplicationRecord } from '~/domains/applications/admin-application-record'
+import type {
+  AccountEventCertificateParticipant,
+  AccountEventCertificatesPage
+} from '#shared/domains/events/account-event-certificates-page'
 import {
   formatApplicationAttendanceSource,
   formatApplicationAttendanceStatus,
   getApplicationAttendanceStatusColor,
-  isApplicationCheckedIn,
-  listParticipantRosterApplications
+  isApplicationCheckedIn
 } from '~/domains/applications/admin-application-record'
 import { buildProfileIconHref } from '~/domains/accounts/profile-icon'
 import { formatTimestamp } from '~/lib/date-formatting'
@@ -56,10 +57,8 @@ type AttendanceFilter = (typeof attendanceFilters)[number]['id']
 
 const activeAttendanceFilter = ref<AttendanceFilter>('all')
 
-const approvedApplications = computed(() =>
-  listParticipantRosterApplications(props.page?.applications ?? [])
-    .filter(application => application.status === 'approved')
-)
+// The server sends every confirmed participant of the event and leaves out event staff.
+const approvedApplications = computed(() => props.page?.applications ?? [])
 
 const visibleApplications = computed(() => {
   const normalizedSearch = searchTerm.value.trim().toLowerCase()
@@ -107,7 +106,7 @@ const isCertificateEmailActionDisabled = computed(() =>
   || certificateEmailReadyCount.value === 0
 )
 
-async function overrideCheckIn(application: AdminApplicationRecord, status: ApplicationCheckInOverrideStatus) {
+async function overrideCheckIn(application: AccountEventCertificateParticipant, status: ApplicationCheckInOverrideStatus) {
   if (pendingActionKey.value) {
     return
   }
@@ -136,7 +135,7 @@ async function overrideCheckIn(application: AdminApplicationRecord, status: Appl
   }
 }
 
-async function setCertificateRevoked(application: AdminApplicationRecord, revoked: boolean) {
+async function setCertificateRevoked(application: AccountEventCertificateParticipant, revoked: boolean) {
   if (pendingActionKey.value) {
     return
   }
@@ -213,48 +212,48 @@ async function sendCertificateEmails() {
   }
 }
 
-function certificateHref(application: AdminApplicationRecord) {
+function certificateHref(application: AccountEventCertificateParticipant) {
   return buildEventCertificatePath(props.eventSlug, application.userId)
 }
 
-function canViewCertificate(application: AdminApplicationRecord) {
+function canViewCertificate(application: AccountEventCertificateParticipant) {
   return isApplicationCheckedIn(application)
     && !application.certificateHiddenAt
     && !application.certificateRevokedAt
 }
 
-function canSendCertificateEmail(application: AdminApplicationRecord) {
+function canSendCertificateEmail(application: AccountEventCertificateParticipant) {
   return canViewCertificate(application)
     && !application.certificateEmailQueuedAt
     && !application.certificateEmailSentAt
     && Boolean(application.user?.email?.trim())
 }
 
-function getCheckInActionKey(application: AdminApplicationRecord, status: ApplicationCheckInOverrideStatus) {
+function getCheckInActionKey(application: AccountEventCertificateParticipant, status: ApplicationCheckInOverrideStatus) {
   return `${application.id}:check-in:${status}`
 }
 
-function isCheckInActionPending(application: AdminApplicationRecord, status: ApplicationCheckInOverrideStatus) {
+function isCheckInActionPending(application: AccountEventCertificateParticipant, status: ApplicationCheckInOverrideStatus) {
   return pendingActionKey.value === getCheckInActionKey(application, status)
 }
 
-function isCheckInActionDisabled(application: AdminApplicationRecord, status: ApplicationCheckInOverrideStatus) {
+function isCheckInActionDisabled(application: AccountEventCertificateParticipant, status: ApplicationCheckInOverrideStatus) {
   return pendingActionKey.value.length > 0 && !isCheckInActionPending(application, status)
 }
 
-function getCertificateRevocationActionKey(application: AdminApplicationRecord, revoked: boolean) {
+function getCertificateRevocationActionKey(application: AccountEventCertificateParticipant, revoked: boolean) {
   return `${application.id}:certificate:${revoked ? 'revoke' : 'restore'}`
 }
 
-function isCertificateRevocationActionPending(application: AdminApplicationRecord, revoked: boolean) {
+function isCertificateRevocationActionPending(application: AccountEventCertificateParticipant, revoked: boolean) {
   return pendingActionKey.value === getCertificateRevocationActionKey(application, revoked)
 }
 
-function isCertificateRevocationActionDisabled(application: AdminApplicationRecord, revoked: boolean) {
+function isCertificateRevocationActionDisabled(application: AccountEventCertificateParticipant, revoked: boolean) {
   return pendingActionKey.value.length > 0 && !isCertificateRevocationActionPending(application, revoked)
 }
 
-function getParticipantIdentityLabel(application: AdminApplicationRecord) {
+function getParticipantIdentityLabel(application: AccountEventCertificateParticipant) {
   if (application.user?.displayName && application.user?.email && application.user.displayName !== application.user.email) {
     return `${application.user.displayName} - ${application.user.email}`
   }
@@ -262,11 +261,11 @@ function getParticipantIdentityLabel(application: AdminApplicationRecord) {
   return application.user?.displayName ?? application.user?.email ?? application.userId
 }
 
-function getParticipantAvatarAlt(application: AdminApplicationRecord) {
+function getParticipantAvatarAlt(application: AccountEventCertificateParticipant) {
   return application.user?.displayName ?? application.user?.email ?? application.userId
 }
 
-function getParticipantProfileIconHref(application: AdminApplicationRecord) {
+function getParticipantProfileIconHref(application: AccountEventCertificateParticipant) {
   return buildProfileIconHref(
     application.userId,
     application.user?.profileIconRevision,
@@ -274,7 +273,7 @@ function getParticipantProfileIconHref(application: AdminApplicationRecord) {
   )
 }
 
-function formatCheckedInTimestamp(application: AdminApplicationRecord) {
+function formatCheckedInTimestamp(application: AccountEventCertificateParticipant) {
   return application.checkedInAt
     ? `Checked in ${formatTimestamp(application.checkedInAt, 'recently')}`
     : null

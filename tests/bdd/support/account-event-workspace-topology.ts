@@ -46,7 +46,7 @@ export const accountEventPageKeys: Record<string, readonly string[]> = {
   program: ['program', 'challenges'],
   gallery: ['photos', 'canAddParticipantPhotos', 'mustFinishCheckInFlowToAddPhotos'],
   feedback: ['summary'],
-  certificates: ['applications', 'pagination']
+  certificates: ['applications']
 }
 
 const publishedRosterKeys = new Set([
