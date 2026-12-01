@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 
 import {
   createEventGalleryUploadBatches,
+  describeEventGalleryUpload,
   eventGalleryUploadMaxBytesPerRequest,
   eventGalleryUploadMaxFilesPerRequest
 } from '../../../../../app/domains/events/gallery'
@@ -21,6 +22,29 @@ describe('event gallery utils', () => {
       eventGalleryUploadMaxFilesPerRequest,
       1
     ])
+  })
+
+  test('tells how many photos an upload added and how many the gallery already held', () => {
+    expect(describeEventGalleryUpload(1, 0)).toEqual({
+      title: 'Photo added',
+      description: 'The gallery now includes the new photo.'
+    })
+    expect(describeEventGalleryUpload(12, 1)).toEqual({
+      title: 'Photos added',
+      description: 'The gallery now includes 12 new photos. 1 photo was already in the gallery.'
+    })
+    expect(describeEventGalleryUpload(1, 3)).toEqual({
+      title: 'Photo added',
+      description: 'The gallery now includes the new photo. 3 photos were already in the gallery.'
+    })
+    expect(describeEventGalleryUpload(0, 1)).toEqual({
+      title: 'No new photos',
+      description: 'This photo is already in the gallery.'
+    })
+    expect(describeEventGalleryUpload(0, 5)).toEqual({
+      title: 'No new photos',
+      description: 'These photos are already in the gallery.'
+    })
   })
 
   test('starts a new upload batch before the request byte budget is exceeded', () => {

@@ -1,12 +1,17 @@
 <script setup lang="ts">
-import type { EventPhotoRecord } from '#shared/domains/events/photos'
+import type { EventPhotoRecord, EventPhotoUploadResult } from '#shared/domains/events/photos'
+import type { ApiDataResponse } from '~/lib/api'
 import type { PendingGalleryPhotoChange } from '~/domains/events/gallery'
 import type { AccountEventGalleryPage } from '#shared/domains/events/account-event-gallery-page'
 
 import AccountEventNextStepNotice from '~/components/account/events/molecules/AccountEventNextStepNotice.vue'
 import EventGalleryPanel from '~/components/events/EventGalleryPanel.vue'
 import { normalizeApiError } from '~/lib/api'
-import { createEventGalleryUploadBatches, createEventGalleryUploadItems } from '~/domains/events/gallery'
+import {
+  createEventGalleryUploadBatches,
+  createEventGalleryUploadItems,
+  describeEventGalleryUpload
+} from '~/domains/events/gallery'
 import { useApiClient } from '~/composables/useApiClient'
 
 type AccountEventGalleryFilter = 'all' | 'highlighted' | 'not-highlighted' | 'public'
@@ -121,7 +126,10 @@ async function uploadPhotos(files: File[]) {
   const eventSlug = props.eventSlug
   const targetEventId = eventId.value
   const uploadBatches = createEventGalleryUploadBatches(files)
-  let uploadedCount = 0
+  let sentFileCount = 0
+  // The server leaves out a file whose content the gallery already holds, so not every sent file is added.
+  let addedCount = 0
+  let skippedCount = 0
 
   try {
     for (const batch of uploadBatches) {
@@ -131,30 +139,29 @@ async function uploadPhotos(files: File[]) {
         formData.append('file', file)
       }
 
-      await apiFetch(`/api/events/${targetEventId}/photos`, {
+      const { data: result } = await apiFetch<ApiDataResponse<EventPhotoUploadResult>>(`/api/events/${targetEventId}/photos`, {
         method: 'POST',
         body: formData
       })
 
-      uploadedCount += batch.length
-      uploadingItems.value = createEventGalleryUploadItems(files.slice(uploadedCount))
+      sentFileCount += batch.length
+      addedCount += result.added.length
+      skippedCount += result.skipped.length
+      uploadingItems.value = createEventGalleryUploadItems(files.slice(sentFileCount))
     }
 
     toast.add({
-      title: files.length === 1 ? 'Photo added' : 'Photos added',
-      description: files.length === 1
-        ? 'The gallery now includes the new photo.'
-        : `The gallery now includes ${files.length} new photos.`,
-      color: 'success'
+      ...describeEventGalleryUpload(addedCount, skippedCount),
+      color: addedCount > 0 ? 'success' : 'neutral'
     })
   } catch (error) {
     const errorMessage = normalizeApiError(error).message
-    mutationErrorMessage.value = uploadedCount > 0
-      ? `${uploadedCount} ${uploadedCount === 1 ? 'photo was' : 'photos were'} added before the upload stopped. ${errorMessage}`
+    mutationErrorMessage.value = addedCount > 0
+      ? `${addedCount} ${addedCount === 1 ? 'photo was' : 'photos were'} added before the upload stopped. ${errorMessage}`
       : errorMessage
   } finally {
     // An upload that stopped halfway also added photos.
-    if (uploadedCount > 0) await props.refreshPage(eventSlug)
+    if (addedCount > 0) await props.refreshPage(eventSlug)
     uploadingItems.value = []
     isUploading.value = false
   }

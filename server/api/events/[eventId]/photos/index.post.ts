@@ -4,7 +4,7 @@ import { readMultipartFormData } from 'h3'
 import { writeAuditLog } from '#server/database/audit-log'
 import { eventPhotos } from '#server/database/schema'
 import { defineApiHandler } from '#server/http/api-handler'
-import { apiList } from '#server/http/api-response'
+import { apiData } from '#server/http/api-response'
 import { ApiError } from '#server/http/api-error'
 import {
   assertParticipantPhotoLimit,
@@ -14,9 +14,9 @@ import {
   getEventPhotoDimensions,
   getImagesBinding,
   eventPhotoObjectKey,
-  listEventPhotoRecords,
   putEventPhotoObject,
-  requireEventPhotoUploadAccess
+  requireEventPhotoUploadAccess,
+  splitOffPhotosAlreadyInGallery
 } from '#server/domains/events/photos'
 import {
   eventPhotoContentSha256,
@@ -27,6 +27,7 @@ import { getEventImagesBucket } from '#server/domains/events/images'
 import { routeIdParamsSchema } from '#server/domains/events'
 import { assertAuthenticatedUploadRateLimit } from '#server/utils/rate-limit'
 import { parseValidatedParams } from '#server/http/validation'
+import type { EventPhotoUploadResult } from '#shared/domains/events/photos'
 
 /**
  * Adds photos to the gallery of an event. The people who manage the gallery add photos of the
@@ -35,10 +36,13 @@ import { parseValidatedParams } from '#server/http/validation'
  *
  * A photo is listed only when its original and its two stored variants (the preview and the full
  * display picture) are in the bucket. An upload that fails takes all of its files out again.
+ *
+ * A file whose content the gallery already holds is not stored again. The answer names the photos
+ * that were added and the files that were left out.
  */
 export default defineApiHandler(async (h3Event) => {
   const { eventId } = parseValidatedParams(h3Event, routeIdParamsSchema)
-  const { actor, database, viewer, isParticipantUpload } = await requireEventPhotoUploadAccess(h3Event, eventId)
+  const { actor, database, isParticipantUpload } = await requireEventPhotoUploadAccess(h3Event, eventId)
   await assertAuthenticatedUploadRateLimit(h3Event, `authenticated-upload:${actor.platformUser.id}`)
   const multipart = await readMultipartFormData(h3Event)
   const fileParts = (multipart ?? []).filter(part => part.name === 'file')
@@ -51,30 +55,48 @@ export default defineApiHandler(async (h3Event) => {
     })
   }
 
+  // Every file is checked and gets its fingerprint before anything is stored.
+  const checkedFiles: Array<ReturnType<typeof assertValidEventPhotoPart> & { contentSha256: string }> = []
+
+  for (const part of fileParts) {
+    const validFile = assertValidEventPhotoPart(part)
+
+    checkedFiles.push({
+      ...validFile,
+      contentSha256: await eventPhotoContentSha256(validFile.data)
+    })
+  }
+
+  const { newFiles, skippedFiles } = await splitOffPhotosAlreadyInGallery(database, eventId, checkedFiles)
+  const uploadResult = (added: EventPhotoUploadResult['added']) => apiData<EventPhotoUploadResult>({
+    added,
+    skipped: skippedFiles.map(file => ({ fileName: file.fileName }))
+  })
+
+  if (newFiles.length === 0) {
+    return uploadResult([])
+  }
+
+  // Only new photos count toward the limit of a participant.
   if (isParticipantUpload) {
     await assertParticipantPhotoLimit(database, {
       eventId,
       userId: actor.platformUser.id,
-      newPhotoCount: fileParts.length
+      newPhotoCount: newFiles.length
     })
   }
 
-  const preparedFiles: Array<ReturnType<typeof assertValidEventPhotoPart> & {
+  const preparedFiles: Array<(typeof newFiles)[number] & {
     width: number
     height: number
     capturedAt: string | null
-    contentSha256: string
   }> = []
 
-  for (const part of fileParts) {
-    const validFile = assertValidEventPhotoPart(part)
-    const dimensions = await getEventPhotoDimensions(h3Event, validFile.data)
-
+  for (const file of newFiles) {
     preparedFiles.push({
-      ...validFile,
-      ...dimensions,
-      capturedAt: getEventPhotoCapturedAt(validFile.data),
-      contentSha256: await eventPhotoContentSha256(validFile.data)
+      ...file,
+      ...await getEventPhotoDimensions(h3Event, file.data),
+      capturedAt: getEventPhotoCapturedAt(file.data)
     })
   }
 
@@ -147,9 +169,5 @@ export default defineApiHandler(async (h3Event) => {
     })
   }
 
-  const photos = await listEventPhotoRecords(database, eventId, viewer)
-
-  return apiList(photos, {
-    total: photos.length
-  })
+  return uploadResult(createdRows.map(row => ({ id: row.id, fileName: row.fileName })))
 })

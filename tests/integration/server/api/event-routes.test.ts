@@ -5452,23 +5452,25 @@ describe('TASK-3.5 event CRUD routes', () => {
 
     expect(uploadResponse.status).toBe(200)
     const uploadPayload = await uploadResponse.json()
-    expect(uploadPayload).toMatchObject({
-      data: [
-        expect.objectContaining({
-          fileName: 'judge-upload.png',
-          contentType: 'image/png',
-          width: 1600,
-          height: 900,
-          isPubliclyVisible: false,
-          isHighlighted: false,
-          uploadedByUserId: 'judge_user'
-        })
-      ]
+    expect(uploadPayload).toEqual({
+      data: {
+        added: [{ id: expect.any(String), fileName: 'judge-upload.png' }],
+        skipped: []
+      }
     })
 
-    const createdPhotoId = uploadPayload.data[0].id as string
+    const createdPhotoId = uploadPayload.data.added[0].id as string
     const storedPhoto = await harness.database.query.eventPhotos.findFirst({
       where: eq(eventPhotos.id, createdPhotoId)
+    })
+    expect(storedPhoto).toMatchObject({
+      fileName: 'judge-upload.png',
+      contentType: 'image/png',
+      width: 1600,
+      height: 900,
+      isPubliclyVisible: false,
+      isHighlighted: false,
+      uploadedByUserId: 'judge_user'
     })
     const storedPhotoObject = await eventImagesBucket.get(storedPhoto!.objectKey!)
 
@@ -5646,18 +5648,11 @@ describe('TASK-3.5 event CRUD routes', () => {
     })
 
     expect(uploadResponse.status).toBe(200)
-    expect(await uploadResponse.json()).toMatchObject({
-      data: [
-        expect.objectContaining({
-          fileName: 'staff-upload.jpeg',
-          contentType: 'image/jpeg',
-          createdAt: capturedAt,
-          isPubliclyVisible: false,
-          isHighlighted: false,
-          uploadedByUserId: 'staff_user',
-          previewUrl: expect.stringContaining('v=1')
-        })
-      ]
+    expect(await uploadResponse.json()).toEqual({
+      data: {
+        added: [{ id: expect.any(String), fileName: 'staff-upload.jpeg' }],
+        skipped: []
+      }
     })
 
     await expect(harness.database.select().from(eventPhotos).where(eq(eventPhotos.eventId, 'event_photos_staff')))
@@ -5666,7 +5661,10 @@ describe('TASK-3.5 event CRUD routes', () => {
           fileName: 'staff-upload.jpeg',
           contentType: 'image/jpeg',
           createdAt: capturedAt,
-          isHighlighted: false
+          isPubliclyVisible: false,
+          isHighlighted: false,
+          uploadedByUserId: 'staff_user',
+          imageRevision: 1
         })
       ])
   })
@@ -5740,9 +5738,10 @@ describe('TASK-3.5 event CRUD routes', () => {
     const uploadForm = new FormData()
 
     for (let index = 0; index < 13; index += 1) {
+      // Every file has other bytes. A file with the bytes of an earlier one would be left out as already in the gallery.
       uploadForm.append(
         'file',
-        new Blob([pngSignatureBytes], { type: 'image/png' }),
+        new Blob([pngSignatureBytes, new Uint8Array([index])], { type: 'image/png' }),
         `bulk-upload-${index + 1}.png`
       )
     }
@@ -5754,20 +5753,11 @@ describe('TASK-3.5 event CRUD routes', () => {
 
     expect(uploadResponse.status).toBe(200)
     const uploadPayload = await uploadResponse.json()
-    expect(uploadPayload.data).toHaveLength(13)
-    expect(uploadPayload.data).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        fileName: 'bulk-upload-1.png',
-        isPubliclyVisible: false,
-        isHighlighted: false,
-        uploadedByUserId: 'gallery_admin'
-      }),
-      expect.objectContaining({
-        fileName: 'bulk-upload-13.png',
-        isPubliclyVisible: false,
-        isHighlighted: false,
-        uploadedByUserId: 'gallery_admin'
-      })
+    expect(uploadPayload.data.skipped).toEqual([])
+    expect(uploadPayload.data.added).toHaveLength(13)
+    expect(uploadPayload.data.added).toEqual(expect.arrayContaining([
+      { id: expect.any(String), fileName: 'bulk-upload-1.png' },
+      { id: expect.any(String), fileName: 'bulk-upload-13.png' }
     ]))
 
     const storedPhotos = await harness.database
@@ -5776,6 +5766,7 @@ describe('TASK-3.5 event CRUD routes', () => {
       .where(eq(eventPhotos.eventId, 'event_photos_bulk'))
 
     expect(storedPhotos).toHaveLength(13)
+    expect(storedPhotos.every(photo => photo.uploadedByUserId === 'gallery_admin')).toBe(true)
     expect(storedPhotos.every(photo => photo.isPubliclyVisible === false)).toBe(true)
     expect(storedPhotos.every(photo => photo.isHighlighted === false)).toBe(true)
     expect(uploadRateLimiter.limit).toHaveBeenCalledTimes(1)

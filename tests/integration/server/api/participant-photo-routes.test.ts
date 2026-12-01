@@ -46,6 +46,10 @@ type PhotoInsert = typeof eventPhotos.$inferInsert
 /** The first bytes of every PNG file. The upload checks read the file type from them. */
 const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 const imageRequests = ['variant=preview', 'variant=original', 'variant=original&download=1']
+/** A second PNG file with other bytes than `pngBytes`. */
+const otherPngBytes = new Uint8Array([...pngBytes, 0xff])
+/** How many files `uploadPhotos` has made so far. It gives every one of them other bytes. */
+let uploadedFileCount = 0
 
 /** A registration that finished the check-in flow of `event_1`: the participant is checked in. */
 const checkedIn = { checkedInAt: '2026-11-28T08:45:00.000Z', checkInSource: 'staff' as const }
@@ -240,16 +244,28 @@ describe('TASK-451 participant photos', () => {
     stubAuth0Session(userId ? sessionFor(userId) : null)
   }
 
-  /** Uploads PNG files to the gallery of `event_1` as the given user. */
-  function uploadPhotos(context: Context, userId: string | null, fileCount = 1) {
+  /** Uploads the given files to the gallery of `event_1` as the given user. They are named `upload-1.png`, `upload-2.png` and so on. */
+  function uploadFiles(context: Context, userId: string | null, files: Uint8Array[]) {
     const form = new FormData()
 
-    for (let index = 1; index <= fileCount; index += 1) {
-      form.append('file', new Blob([pngBytes], { type: 'image/png' }), `upload-${index}.png`)
-    }
+    files.forEach((bytes, index) => {
+      form.append('file', new Blob([bytes], { type: 'image/png' }), `upload-${index + 1}.png`)
+    })
 
     signIn(userId)
     return context.harness.request('/api/events/event_1/photos', { method: 'POST', body: form })
+  }
+
+  /**
+   * Uploads PNG files to the gallery of `event_1` as the given user. Every file has other bytes,
+   * because a file with the bytes of an earlier one is left out as already in the gallery.
+   */
+  function uploadPhotos(context: Context, userId: string | null, fileCount = 1) {
+    return uploadFiles(context, userId, Array.from({ length: fileCount }, () => {
+      uploadedFileCount += 1
+
+      return new Uint8Array([...pngBytes, uploadedFileCount >> 8, uploadedFileCount & 0xff])
+    }))
   }
 
   /** Changes one mark of a photo as the given user: `hidden`, `highlight` or `public-visibility`. */
@@ -328,8 +344,8 @@ describe('TASK-451 participant photos', () => {
         isHighlighted: false,
         isHidden: false
       })])
-      expect(await response.json()).toMatchObject({
-        data: [{ id: storedPhotos[0]!.id, isParticipantUpload: true, isHidden: false, isPubliclyVisible: false }]
+      expect(await response.json()).toEqual({
+        data: { added: [{ id: storedPhotos[0]!.id, fileName: 'upload-1.png' }], skipped: [] }
       })
       // The participant never claimed the credit of the event.
       const [code] = await context.harness.database.select().from(eventCreditCodes)
@@ -470,7 +486,7 @@ describe('TASK-451 participant photos', () => {
     }))
     vi.spyOn(imagesBinding, 'input').mockImplementation(() => ({ transform }))
 
-    expect((await uploadPhotos(context, 'staff')).status).toBe(200)
+    expect((await uploadFiles(context, 'staff', [pngBytes])).status).toBe(200)
 
     const [photo] = await readStoredPhotos(context)
     expect(await context.bucket.get(photo!.objectKey!)).toBeTruthy()
@@ -482,6 +498,47 @@ describe('TASK-451 participant photos', () => {
     ]))
     expect(photo!.variantsStoredAt).toEqual(expect.any(String))
     expect(photo!.contentSha256).toBe(createHash('sha256').update(pngBytes).digest('hex'))
+  })
+
+  test('leaves out a file whose content the gallery already holds, and says so', async () => {
+    const context = await createContext()
+    expect((await uploadFiles(context, 'staff', [pngBytes])).status).toBe(200)
+
+    const response = await uploadFiles(context, 'staff', [pngBytes, otherPngBytes])
+
+    expect(response.status).toBe(200)
+    const storedPhotos = await readStoredPhotos(context)
+    expect(storedPhotos.map(photo => photo.fileName)).toEqual(['upload-1.png', 'upload-2.png'])
+    expect(await response.json()).toEqual({
+      data: {
+        added: [{ id: storedPhotos[1]!.id, fileName: 'upload-2.png' }],
+        skipped: [{ fileName: 'upload-1.png' }]
+      }
+    })
+  })
+
+  test('stores a file once when it comes twice in one upload', async () => {
+    const context = await createContext()
+
+    const response = await uploadFiles(context, 'staff', [pngBytes, pngBytes])
+
+    expect(await readStoredPhotos(context)).toHaveLength(1)
+    expect(await response.json()).toMatchObject({ data: { skipped: [{ fileName: 'upload-2.png' }] } })
+  })
+
+  test('does not count a file that the gallery already holds toward the limit of a participant', async () => {
+    const context = await createContext()
+    await addApplication(context, checkedIn)
+    expect((await uploadFiles(context, 'participant', [pngBytes])).status).toBe(200)
+    for (let index = 2; index <= maxParticipantPhotosPerEvent; index += 1) {
+      await addPhoto(context, { id: `photo_${index}` })
+    }
+
+    // The participant is at the limit now. The same file again adds nothing, so it is not refused.
+    const response = await uploadFiles(context, 'participant', [pngBytes])
+
+    expect(response.status).toBe(200)
+    expect(await readStoredPhotos(context)).toHaveLength(maxParticipantPhotosPerEvent)
   })
 
   test('rolls back every chunk and deletes staged files when another upload takes the last space', async () => {

@@ -31,6 +31,15 @@ export interface EventPhotoRecord {
   originalUrl: string | null
 }
 
+/**
+ * The answer of an upload to the gallery of an event: the photos it added, and the files it left
+ * out because the gallery already holds a photo with the same content.
+ */
+export interface EventPhotoUploadResult {
+  added: Array<{ id: string, fileName: string | null }>
+  skipped: Array<{ fileName: string | null }>
+}
+
 // Participant photos are the photos that participants add to the gallery of an event.
 
 /**

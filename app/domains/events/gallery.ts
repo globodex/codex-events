@@ -8,6 +8,33 @@ export interface EventGalleryUploadItem {
   name: string
 }
 
+/**
+ * What the page tells a person after an upload: how many photos were added, and how many files
+ * were left out because the gallery already holds a photo with the same content.
+ */
+export function describeEventGalleryUpload(addedCount: number, skippedCount: number) {
+  if (addedCount === 0) {
+    return {
+      title: 'No new photos',
+      description: skippedCount === 1
+        ? 'This photo is already in the gallery.'
+        : 'These photos are already in the gallery.'
+    }
+  }
+
+  const added = addedCount === 1
+    ? 'The gallery now includes the new photo.'
+    : `The gallery now includes ${addedCount} new photos.`
+  const alreadyThere = skippedCount === 1
+    ? ' 1 photo was already in the gallery.'
+    : ` ${skippedCount} photos were already in the gallery.`
+
+  return {
+    title: addedCount === 1 ? 'Photo added' : 'Photos added',
+    description: skippedCount === 0 ? added : added + alreadyThere
+  }
+}
+
 export const eventGalleryUploadMaxFilesPerRequest = 5
 export const eventGalleryUploadMaxBytesPerRequest = 50 * 1024 * 1024
 

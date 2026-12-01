@@ -19,6 +19,15 @@ const png = Buffer.from(
   'base64'
 )
 
+/**
+ * The upload file for a photo of the given name. The gallery leaves out a file whose content it
+ * already holds, so every file gets other bytes: its name stands after the end of the picture,
+ * where a picture reader does not look.
+ */
+function photoFile(fileName: string) {
+  return { name: fileName, mimeType: 'image/png', buffer: Buffer.concat([png, Buffer.from(fileName)]) }
+}
+
 /** The gallery section with the photos that participants added. */
 function participantPhotoSection(page: Page) {
   return page.getByTestId('event-gallery-group-participants')
@@ -80,7 +89,7 @@ When('I add the photo {string} to the gallery', async ({ page }, fileName: strin
     participantPhotoSection(page).getByRole('button', { name: 'Add photos' }).click()
   ])
 
-  await fileChooser.setFiles({ name: fileName, mimeType: 'image/png', buffer: png })
+  await fileChooser.setFiles(photoFile(fileName))
 })
 
 Then('I should see my photo under {string}', async ({ page }, sectionTitle: string) => {
@@ -155,7 +164,7 @@ Given('event staff add the photo {string} to the gallery of {string}', async ({ 
     page.getByRole('tabpanel', { name: 'Gallery' }).getByRole('button', { name: 'Add photos' }).click()
   ])
 
-  await fileChooser.setFiles({ name: fileName, mimeType: 'image/png', buffer: png })
+  await fileChooser.setFiles(photoFile(fileName))
   await expect(eventTeamPhoto(page, fileName)).toBeVisible()
 })
 
@@ -209,4 +218,9 @@ Then('the photo viewer of {string} should lead from one photo to the next on a p
   await expect(photoNumber).toHaveText(/^2 \//)
 
   await phoneBrowser.close()
+})
+
+Then('the gallery should hold the photo {string} once and say that it was already there', async ({ page }, fileName: string) => {
+  await expect(page.getByText('This photo is already in the gallery.')).toBeVisible()
+  await expect(eventTeamPhoto(page, fileName)).toHaveCount(1)
 })

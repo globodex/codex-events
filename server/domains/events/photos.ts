@@ -632,6 +632,39 @@ export function chunkEventPhotoRowsForInsert(rows: Array<typeof eventPhotos.$inf
   return chunks
 }
 
+/**
+ * Splits the files of an upload into new photos and files that the gallery of the event already
+ * holds. Two files are the same photo when their bytes are the same, which their fingerprints show
+ * (`content_sha256`). A file that comes twice in one upload is new once.
+ */
+export async function splitOffPhotosAlreadyInGallery<UploadedFile extends { contentSha256: string }>(
+  database: AppDatabase,
+  eventId: string,
+  files: UploadedFile[]
+) {
+  const newFiles: UploadedFile[] = []
+  const skippedFiles: UploadedFile[] = []
+  const fingerprintsOfNewFiles = new Set<string>()
+
+  for (const file of files) {
+    const isAlreadyInGallery = fingerprintsOfNewFiles.has(file.contentSha256)
+      || Boolean(await database.query.eventPhotos.findFirst({
+        columns: { id: true },
+        where: and(eq(eventPhotos.eventId, eventId), eq(eventPhotos.contentSha256, file.contentSha256))
+      }))
+
+    if (isAlreadyInGallery) {
+      skippedFiles.push(file)
+      continue
+    }
+
+    fingerprintsOfNewFiles.add(file.contentSha256)
+    newFiles.push(file)
+  }
+
+  return { newFiles, skippedFiles }
+}
+
 export async function getEventPhotoObject(
   event: H3Event,
   objectKey: string

@@ -29,6 +29,12 @@ Feature: Participant photos
     And event staff add the photo "viewer-two.png" to the gallery of "participant-photos-fixture-event"
     Then the photo viewer of "participant-photos-fixture-event" should lead from one photo to the next on a phone
 
+  @task-528-3
+  Scenario: A photo that is already in the gallery is not added again
+    Given event staff add the photo "added-twice.png" to the gallery of "participant-photos-fixture-event"
+    When event staff add the photo "added-twice.png" to the gallery of "participant-photos-fixture-event"
+    Then the gallery should hold the photo "added-twice.png" once and say that it was already there
+
   Scenario: Organizer lets participants add photos in the event builder
     Given I open the event "participant-photos-builder-fixture-event" in the builder as its event admin
     When I let participants add photos to the gallery

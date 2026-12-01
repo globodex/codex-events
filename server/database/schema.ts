@@ -397,6 +397,8 @@ export const eventPhotos = sqliteTable(
     index('event_photos_participant_uploader_idx').on(table.eventId, table.uploadedByUserId)
       .where(sql`${table.isParticipantUpload} = 1`),
     index('event_photos_event_created_idx').on(table.eventId, table.createdAt),
+    // An upload looks up whether the gallery of the event already holds the same file.
+    index('event_photos_event_content_sha256_idx').on(table.eventId, table.contentSha256),
     index('event_photos_uploaded_by_idx').on(table.uploadedByUserId),
     check('event_photos_width_check', sql`${table.width} >= 1`),
     check('event_photos_height_check', sql`${table.height} >= 1`),
