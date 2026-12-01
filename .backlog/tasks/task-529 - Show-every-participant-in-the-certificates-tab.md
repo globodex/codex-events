@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-01T23:11:00Z'
-updated_date: '2026-12-01T23:23:00Z'
+updated_date: '2026-12-01T23:40:00Z'
 labels: []
 milestone: m-3
 dependencies: []
@@ -42,6 +42,8 @@ On 2026-12-01 Alex asked why the Certificates tab of Codex Community Build: Vien
 
 <!-- SECTION:NOTES:BEGIN -->
 Closest existing analog: the participants page, which keeps the full registration record and loads it in steps of 100 with server counts and search. The Certificates tab does not reuse it: it needs every confirmed participant at once for its attendance counts and its Send button, and it shows only attendance, certificate state, names, emails and the profile icon. Measured on production on 2026-12-02: the old page answered 228 KB for 100 rows (2,333 bytes per row; registration answers 72 KB, user 34 KB, registration details 16 KB); the fields the tab shows take 444 bytes per row. So the page now reads all confirmed participants in one query with only those fields, and leaves out event staff in that query instead of after the limit.
+
+Released in v1.37.1 on 2026-12-02 and checked on the live site in Chrome for Codex Community Build: Vienna: All 234, Checked in 207, Not checked in 27, '207 of 234 checked in', 234 rows; one read of 117 KB (25 KB compressed) in 158 ms; the Send button is on with '1 ready to send' and '206 already sent'.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
