@@ -5150,6 +5150,7 @@ describe('TASK-3.5 event CRUD routes', () => {
   test('event photo routes let approved participants read but not manage the protected gallery', async () => {
     const eventImagesBucket = new InMemoryR2Bucket()
     const previewBytes = new Uint8Array([1, 2, 3, 4])
+    const fullDisplayBytes = new Uint8Array([5, 6, 7, 8])
     const transformCalls: Array<{
       width?: number
       height?: number
@@ -5233,6 +5234,8 @@ describe('TASK-3.5 event CRUD routes', () => {
       applicationTermsDocumentId: 'application_terms_photo_read',
       applicationTermsAcceptedAt: '2026-03-02T00:00:00.000Z'
     })
+    await eventImagesBucket.put('events/event_photos_read/photos/photo_1/fixture-1.preview.webp', previewBytes)
+    await eventImagesBucket.put('events/event_photos_read/photos/photo_1/fixture-1.full-display.webp', fullDisplayBytes)
     await eventImagesBucket.put('events/event_photos_read/photos/photo_1/fixture-1', pngSignatureBytes, {
       httpMetadata: {
         contentType: 'image/png'
@@ -5267,33 +5270,26 @@ describe('TASK-3.5 event CRUD routes', () => {
       ]
     })
 
+    // A picture whose address does not name the revision of the photo is not kept by the browser.
     const previewResponse = await harness.request('/api/events/event_photos_read/photos/photo_1/image?variant=preview')
 
     expect(previewResponse.status).toBe(200)
     expect(previewResponse.headers.get('content-type')).toBe('image/webp')
     expect(previewResponse.headers.get('cache-control')).toBe('private, no-store')
-    expect(previewResponse.headers.get('cloudflare-cdn-cache-control')).toBeNull()
+    expect(previewResponse.headers.get('cloudflare-cdn-cache-control')).toBe('private, no-store')
     expect(new Uint8Array(await previewResponse.arrayBuffer())).toEqual(previewBytes)
 
-    const originalResponse = await harness.request('/api/events/event_photos_read/photos/photo_1/image?variant=original')
+    // With the revision, the person's own browser keeps the picture for a day. Cloudflare stores none.
+    const originalResponse = await harness.request('/api/events/event_photos_read/photos/photo_1/image?variant=original&v=1')
 
     expect(originalResponse.status).toBe(200)
     expect(originalResponse.headers.get('content-type')).toBe('image/webp')
-    expect(originalResponse.headers.get('cache-control')).toBe('private, no-store')
-    expect(originalResponse.headers.get('cloudflare-cdn-cache-control')).toBeNull()
-    expect(new Uint8Array(await originalResponse.arrayBuffer())).toEqual(previewBytes)
-    expect(transformCalls).toEqual([
-      {
-        width: 720,
-        height: 720,
-        fit: 'scale-down'
-      },
-      {
-        width: 2400,
-        height: 2400,
-        fit: 'scale-down'
-      }
-    ])
+    expect(originalResponse.headers.get('cache-control')).toBe('private, max-age=86400, immutable')
+    expect(originalResponse.headers.get('cloudflare-cdn-cache-control')).toBe('private, no-store')
+    expect(originalResponse.headers.get('vary')).toBe('Cookie')
+    expect(new Uint8Array(await originalResponse.arrayBuffer())).toEqual(fullDisplayBytes)
+    // The stored pictures are sent as they are. Cloudflare Images is not called when a photo is viewed.
+    expect(transformCalls).toEqual([])
 
     const downloadUrl = '/api/events/event_photos_read/photos/photo_1/image?variant=original&v=1&download=1'
     const downloadResponse = await harness.request(downloadUrl)
@@ -5303,7 +5299,7 @@ describe('TASK-3.5 event CRUD routes', () => {
     expect(downloadResponse.headers.get('cache-control')).toBe('private, no-store')
     expect(downloadResponse.headers.get('cloudflare-cdn-cache-control')).toBe('private, no-store')
     expect(new Uint8Array(await downloadResponse.arrayBuffer())).toEqual(pngSignatureBytes)
-    expect(transformCalls).toHaveLength(2)
+    expect(transformCalls).toEqual([])
     expect((await harness.request(downloadUrl.replace('v=1', 'v=2'))).status).toBe(404)
 
     const uploadForm = new FormData()
@@ -5775,6 +5771,7 @@ describe('TASK-3.5 event CRUD routes', () => {
   test('public event photo routes expose only publicly visible gallery images', async () => {
     const eventImagesBucket = new InMemoryR2Bucket()
     const previewBytes = new Uint8Array([7, 8, 9, 10])
+    const fullDisplayBytes = new Uint8Array([11, 12, 13, 14])
     const transformCalls: Array<{
       width?: number
       height?: number
@@ -5848,6 +5845,8 @@ describe('TASK-3.5 event CRUD routes', () => {
       createdAt: '2026-04-01T12:00:00.000Z'
     })
 
+    await eventImagesBucket.put('events/event_public_gallery/photos/photo_public/fixture-1.preview.webp', previewBytes)
+    await eventImagesBucket.put('events/event_public_gallery/photos/photo_public/fixture-1.full-display.webp', fullDisplayBytes)
     await eventImagesBucket.put('events/event_public_gallery/photos/photo_public/fixture-1', pngSignatureBytes, {
       httpMetadata: {
         contentType: 'image/png'
@@ -5928,20 +5927,10 @@ describe('TASK-3.5 event CRUD routes', () => {
     expect(originalResponse.status).toBe(200)
     expect(originalResponse.headers.get('content-type')).toBe('image/webp')
     expect(originalResponse.headers.get('cache-control')).toBe('public, max-age=30, stale-if-error=0')
-    expect(new Uint8Array(await originalResponse.arrayBuffer())).toEqual(previewBytes)
+    expect(new Uint8Array(await originalResponse.arrayBuffer())).toEqual(fullDisplayBytes)
 
-    expect(transformCalls).toEqual([
-      {
-        width: 720,
-        height: 720,
-        fit: 'scale-down'
-      },
-      {
-        width: 2400,
-        height: 2400,
-        fit: 'scale-down'
-      }
-    ])
+    // The stored pictures are sent as they are. Cloudflare Images is not called when a photo is viewed.
+    expect(transformCalls).toEqual([])
 
     const downloadUrl = '/api/public/events/public-gallery-event/photos/photo_public/image?variant=original&v=1&download=1'
     stubAuth0Session(null)
@@ -5952,7 +5941,7 @@ describe('TASK-3.5 event CRUD routes', () => {
     expect(downloadResponse.headers.get('cache-control')).toBe('private, no-store')
     expect(downloadResponse.headers.get('cloudflare-cdn-cache-control')).toBe('private, no-store')
     expect(new Uint8Array(await downloadResponse.arrayBuffer())).toEqual(pngSignatureBytes)
-    expect(transformCalls).toHaveLength(2)
+    expect(transformCalls).toEqual([])
     expect((await harness.request(downloadUrl.replace('v=1', 'v=2'))).status).toBe(404)
     expect((await harness.request(downloadUrl.replace('photo_public/', 'photo_private/'))).status).toBe(404)
     await harness.database.update(events).set({ hiddenAt: '2026-04-02T00:00:00.000Z' }).where(eq(events.id, 'event_public_gallery'))

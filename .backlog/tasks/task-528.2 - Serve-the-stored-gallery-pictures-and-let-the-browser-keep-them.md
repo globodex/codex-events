@@ -1,10 +1,11 @@
 ---
 id: TASK-528.2
 title: Serve the stored gallery pictures and let the browser keep them
-status: To Do
+status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-01T17:13:00Z'
+updated_date: '2026-12-01T18:11:00Z'
 labels: []
 milestone: m-3
 dependencies: []
@@ -21,11 +22,11 @@ Second step of the gallery rebuild (TASK-528). Once every photo has its stored p
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Preview and full display responses of the protected and the public gallery send the stored picture and make no call to Cloudflare Images
-- [ ] #2 A protected preview or full display response lets the person's own browser keep the picture, and tells Cloudflare to store nothing
-- [ ] #3 Downloads of the original and every error response of the image routes stay no-store
-- [ ] #4 The central cache policy, AGENTS.md and the canonical docs name this one exception, and a test shows that no other protected API response becomes cacheable
-- [ ] #5 The read-time resize code for gallery photos and the scheduled fill-in for old photos are removed
+- [x] #1 Preview and full display responses of the protected and the public gallery send the stored picture and make no call to Cloudflare Images
+- [x] #2 A protected preview or full display response lets the person's own browser keep the picture, and tells Cloudflare to store nothing
+- [x] #3 Downloads of the original and every error response of the image routes stay no-store
+- [x] #4 The central cache policy, AGENTS.md and the canonical docs name this one exception, and a test shows that no other protected API response becomes cacheable
+- [x] #5 The read-time resize code for gallery photos and the scheduled fill-in for old photos are removed
 - [ ] #6 A read-only count on the production database shows no photo without stored pictures before the release
 <!-- AC:END -->
 
@@ -40,3 +41,25 @@ Second step of the gallery rebuild (TASK-528). Once every photo has its stored p
 - [ ] #7 Auth and permissions changes follow the documented platform model
 - [ ] #8 Risks and follow ups are recorded in the task summary
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. The two image routes (protected and public) read the stored variant of the requested name from R2 and send it. `createEventPhotoVariantResponse` in photos.ts replaces the three read-time response builders; no route calls Cloudflare Images.
+2. `server/http/cache-policy.ts` gets the one protected exception: a 200 answer on `/api/events/:eventId/photos/:photoId/image` that carries exactly `Cache-Control: private, max-age=86400, immutable` and `Cloudflare-CDN-Cache-Control: private, no-store` keeps its browser header. The route sets these headers only for a picture whose address names the revision, and adds `Vary: Cookie`. One day is enough for browsing and for coming back the next day, and it bounds how long a browser holds a picture after access was lost.
+3. Migration 0099 is the release guard: it inserts the count of photos with a file and without stored variants into a table whose check allows only zero, so the release stops while a photo waits. The table is dropped again.
+4. The scheduled fill-in (plugin, run function, its test, its line in the boundary test) is removed. After the guard, no photo without variants can exist: every upload path stores them.
+5. AGENTS.md, tech-stack.md, api-surface.md, domain-model.md, schema-outline.md and testing-strategy.md describe stored variants and the exception.
+6. Tests: the image route tests put the two variants into the bucket and check bytes, headers and that Cloudflare Images is not called; a cache policy test for the exception and its fail-closed cases; a migration test for the guard; a browser scenario that reads the two cache headers of a picture from the running server.
+7. Validation: lint, typecheck, unit, integration, full BDD. Before the release: a read-only count on production must be zero.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Research. Reading the session does not write the session cookie again (`getSession` of the Auth0 library only reads its store), so `Vary: Cookie` does not make the browser copy useless: the copy is reused as long as the person keeps the same session cookie, and not after they signed out or signed in again. Route tests run the handler without the response hook, so they see the headers of the route; the cache policy tests and the browser scenario run with the hook.
+
+Decisions. (1) One day for the browser copy (`max-age=86400`): the sign-in session bounds the reuse anyway, and a day covers browsing and a return on the next day. (2) The exception is checked in the central hook, not only set in the route: the hook lets the browser header pass only on the image path, for a 200 answer, with exactly the two expected headers. (3) The release guard is a migration, so a release that comes too early stops before the Worker is replaced and production keeps the version that still resizes on request and fills in old photos. (4) `variants_stored_at` stays as the record of when the pictures were made; nothing reads it after this step except the guard.
+
+Validation on 2026-12-01 before the commit: lint, typecheck, unit (727), integration (807), full BDD (155 + 1). The browser scenario read `private, max-age=86400, immutable` and `private, no-store` for a preview from the running server. Not released yet: release v1.34.0 went live on 2026-12-01 at 19:10 with 1,354 photos waiting for their stored variants, and this step is released when a read-only count on production shows none waiting. Migration 0099 stops the release if it comes earlier.
+<!-- SECTION:NOTES:END -->

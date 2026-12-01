@@ -3,9 +3,10 @@ import { z } from 'zod'
 import { getDatabase } from '#server/database/client'
 import { defineApiHandler } from '#server/http/api-handler'
 import { ApiError } from '#server/http/api-error'
+import { eventPhotoStoredVariantObjectKey } from '#server/domains/events/photo-stored-variants'
 import {
-  createPublicEventPhotoResponse,
   createEventPhotoDownloadResponse,
+  createEventPhotoVariantResponse,
   getEventPhotoObject,
   getPublicEventPhotoRecordOrThrow,
   publicEventPhotoImageQuerySchema
@@ -18,6 +19,7 @@ import {
   setPrivatePublicEventCacheHeaders
 } from '#server/domains/events/public-cache'
 import { parseValidatedParams, parseValidatedQuery } from '#server/http/validation'
+import { publicEventCacheControl, publicGalleryPhotoCdnCacheControl } from '#shared/http/public-cache-topology'
 
 export default defineApiHandler(async (h3Event) => {
   setPrivatePublicEventCacheHeaders(h3Event)
@@ -43,7 +45,11 @@ export default defineApiHandler(async (h3Event) => {
     })
   }
 
-  const photoObject = await getEventPhotoObject(h3Event, photo.objectKey)
+  // A download sends the uploaded original. Every other request sends a stored variant of the photo.
+  const photoObject = await getEventPhotoObject(
+    h3Event,
+    query.download ? photo.objectKey : eventPhotoStoredVariantObjectKey(photo.objectKey, query.variant)
+  )
 
   if (!photoObject) {
     throw new ApiError({
@@ -61,5 +67,9 @@ export default defineApiHandler(async (h3Event) => {
     return createEventPhotoDownloadResponse(photoObject, photo)
   }
 
-  return await createPublicEventPhotoResponse(h3Event, photoObject, query.variant)
+  return createEventPhotoVariantResponse(photoObject, {
+    cacheControl: publicEventCacheControl,
+    cdnCacheControl: publicGalleryPhotoCdnCacheControl,
+    variesByCookie: false
+  })
 })

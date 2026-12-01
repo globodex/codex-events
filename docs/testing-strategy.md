@@ -23,12 +23,12 @@ Generated Playwright files under `.features-gen/` are not edited by hand.
 Managed event, platform-default, and public-gallery media tests verify the
 exact current per-resource revision, immutable object pointer, stale URLs after
 visibility, replacement, and removal mutations, the configured Cloudflare
-Images binding, and the bounded transform selected by each named gallery
-variant. Public gallery route tests require an explicit `preview` or `original`
+Images binding for event and platform images, and the stored variant that each
+named gallery variant sends without a call to Cloudflare Images. Public gallery route tests require an explicit `preview` or `original`
 variant. Event public-content revision tests cover submission visibility,
 completion, and hide/unhide. Profile-icon and certificate tests verify private
-streamed responses. Public gallery `original` tests verify the bounded
-full-display transform and never expect raw R2 bytes. Explicit gallery download tests verify exact uploaded bytes, attachment filenames and content types, no browser/CDN caching, cache-entrypoint bypass, and rejection of unauthorized, hidden, stale, or deleted photos.
+streamed responses. Public gallery `original` tests verify the stored
+full display variant and never expect the bytes of the uploaded original. Explicit gallery download tests verify exact uploaded bytes, attachment filenames and content types, no browser/CDN caching, cache-entrypoint bypass, and rejection of unauthorized, hidden, stale, or deleted photos.
 
 Managed-media cleanup tests verify that replacement, removal, and account
 deletion record the fixed cleanup kind in the D1 outbox atomically with the
@@ -268,7 +268,7 @@ state.
   Race tests cover relinking, disabling the list,
   overlapping imports, newer webhooks, stale reconciliation, and email conflicts during
   registration, restore, profile updates, and admin backfill.
-- Account-page tests compare participant, staff, event-admin, and platform-admin track fields in Overview and its shell. MCP tests request Agenda with and without its shell. Gallery tests exercise hidden-event access and verify that an upload stores the preview and the full display picture next to the original and records the fingerprint of the file, that an upload leaves out a file whose content the gallery already holds or that comes twice in one request, names it in its answer and does not count it toward the limit of a participant, and that a failed upload rolls back every chunk and deletes its staged objects, the stored variants included. Tests of the stored variants cover the scheduled run for photos from before stored variants: both variants and the fingerprint, a failed photo that a later run takes again, the time limit of a run, and a photo that is removed while its variants are made. A cleanup test verifies that the stored variants of a removed photo go with its original.
+- Account-page tests compare participant, staff, event-admin, and platform-admin track fields in Overview and its shell. MCP tests request Agenda with and without its shell. Gallery tests exercise hidden-event access and verify that an upload stores the preview and the full display picture next to the original and records the fingerprint of the file, that an upload leaves out a file whose content the gallery already holds or that comes twice in one request, names it in its answer and does not count it toward the limit of a participant, and that a failed upload rolls back every chunk and deletes its staged objects, the stored variants included. A migration test verifies that the release guard for stored variants stops while a photo with a file has no stored variants and passes after it got them. Cache policy tests verify that a browser may keep a picture of the protected gallery, and that the same headers on a failed answer, on another route, or with a Cloudflare header that allows storing are answered as protected. A cleanup test verifies that the stored variants of a removed photo go with its original.
 - Participant list coverage includes the newest 100 registrations with the
   total of the whole event, search by participant name, account email, and
   Luma email for a registration outside those 100, a match that ignores letter
@@ -399,8 +399,8 @@ state.
   next step, event staff hiding it, a photo whose preview fails and is
   requested again, first by the gallery and then with Try again, the photo
   viewer leading from one photo to the next on a phone, a photo that is
-  added twice and stays in the gallery once, and an organizer allowing
-  participant photos in the event builder.
+  added twice and stays in the gallery once, a picture that only the browser of the person may keep, and an organizer
+  allowing participant photos in the event builder.
 
 Structured operation coverage uses a fresh generated-schema module and an
 instrumented `z.fromJSONSchema` constructor. It verifies that module import

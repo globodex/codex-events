@@ -24,6 +24,15 @@ export {
 export const protectedApiCacheControl = 'private, no-store'
 export const protectedApiCdnCacheControl = 'private, no-store'
 
+/**
+ * A person's own browser keeps a picture of the protected gallery for one day. The address of the
+ * picture holds the revision of the photo, so the picture behind one address never changes.
+ * Cloudflare stores no protected picture: its header stays `protectedApiCdnCacheControl`.
+ */
+export const protectedGalleryPictureCacheControl = 'private, max-age=86400, immutable'
+
+const protectedGalleryPicturePathPattern = /^\/api\/events\/[^/]+\/photos\/[^/]+\/image$/u
+
 type BeforeResponse = {
   body?: unknown
 }
@@ -57,6 +66,19 @@ function withProtectedResponseCacheHeaders(response: Response) {
   }
 }
 
+/**
+ * True for the one protected response that a browser may keep: a picture of the protected gallery
+ * that its image route marked with `protectedGalleryPictureCacheControl`. Every other answer of
+ * that route (a download, an error, a picture whose address names no revision) stays `no-store`.
+ */
+function isCacheableProtectedGalleryPicture(path: string, body: unknown) {
+  return protectedGalleryPicturePathPattern.test(path)
+    && isWebResponse(body)
+    && body.status === 200
+    && body.headers.get('cache-control') === protectedGalleryPictureCacheControl
+    && body.headers.get('cloudflare-cdn-cache-control') === protectedApiCdnCacheControl
+}
+
 export function isProtectedApiPath(path: string) {
   return path.replace(/\/+$/u, '').startsWith('/api/')
     && !isPublicCacheableApiPath(path)
@@ -80,6 +102,10 @@ export function applyApiResponseCachePolicy(
   const body = response?.body
   if (isPublicCacheableApiPath(path) && hasCanonicalPublicEventCacheHeaders(event, body, path)) {
     return 'public' as const
+  }
+
+  if (isCacheableProtectedGalleryPicture(path, body)) {
+    return 'protected_gallery_picture' as const
   }
 
   setHeader(event, 'cache-control', protectedApiCacheControl)

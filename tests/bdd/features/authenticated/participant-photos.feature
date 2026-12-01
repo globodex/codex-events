@@ -29,6 +29,11 @@ Feature: Participant photos
     And event staff add the photo "viewer-two.png" to the gallery of "participant-photos-fixture-event"
     Then the photo viewer of "participant-photos-fixture-event" should lead from one photo to the next on a phone
 
+  @task-528-2
+  Scenario: Only the browser of the person may keep a picture of the gallery
+    Given event staff add the photo "kept-picture.png" to the gallery of "participant-photos-fixture-event"
+    Then the browser may keep the picture of the photo "kept-picture.png" for one day, and Cloudflare may not
+
   @task-528-3
   Scenario: A photo that is already in the gallery is not added again
     Given event staff add the photo "added-twice.png" to the gallery of "participant-photos-fixture-event"

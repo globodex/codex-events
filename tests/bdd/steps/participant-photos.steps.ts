@@ -224,3 +224,21 @@ Then('the gallery should hold the photo {string} once and say that it was alread
   await expect(page.getByText('This photo is already in the gallery.')).toBeVisible()
   await expect(eventTeamPhoto(page, fileName)).toHaveCount(1)
 })
+
+// The page asks the running server for the picture once more and reads the two headers that say
+// who may keep it. `cache: 'reload'` makes the browser ask the server and not use its own copy.
+Then('the browser may keep the picture of the photo {string} for one day, and Cloudflare may not', async ({ page }, fileName: string) => {
+  const mayKeep = await eventTeamPhoto(page, fileName).getByRole('img').evaluate(async (image: HTMLImageElement) => {
+    const response = await fetch(image.currentSrc, { cache: 'reload' })
+
+    return {
+      browser: response.headers.get('cache-control'),
+      cloudflare: response.headers.get('cloudflare-cdn-cache-control')
+    }
+  })
+
+  expect(mayKeep).toEqual({
+    browser: 'private, max-age=86400, immutable',
+    cloudflare: 'private, no-store'
+  })
+})

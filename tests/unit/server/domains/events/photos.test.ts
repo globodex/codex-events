@@ -1,6 +1,4 @@
-import type { H3Event } from 'h3'
-
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, test } from 'vitest'
 
 import {
   assertValidEventPhotoPart,
@@ -8,16 +6,12 @@ import {
   buildPublicEventPhotoImageUrl,
   chunkEventPhotoRowsForInsert,
   createEventPhotoDownloadResponse,
-  createEventPhotoFullDisplayResponse,
-  createEventPhotoPreviewResponse,
-  createPublicEventPhotoResponse,
   getEventPhotoCapturedAt,
   eventPhotoMaxBytes,
   eventPhotoMaxRowsPerInsert,
   eventPhotoObjectKey,
   publicEventPhotoImageQuerySchema
 } from '../../../../../server/domains/events/photos'
-import { eventPhotoVariants } from '../../../../../server/domains/events/photo-stored-variants'
 import { createExifJpegBytes } from '../../../../support/backend/exif-image'
 
 const pngSignatureBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
@@ -26,16 +20,6 @@ function createOversizedPngBytes(size: number) {
   const data = new Uint8Array(size)
   data.set(pngSignatureBytes)
   return data
-}
-
-function createEvent(cloudflareEnv: Record<string, unknown>) {
-  return {
-    context: {
-      cloudflare: {
-        env: cloudflareEnv
-      }
-    }
-  } as H3Event
 }
 
 describe('event photo utilities', () => {
@@ -154,107 +138,5 @@ describe('event photo utilities', () => {
       type: 'image/png',
       data: createOversizedPngBytes(eventPhotoMaxBytes + 1)
     })).toThrowError(/10MB or smaller/)
-  })
-
-  test('creates a transformed preview response with private caching headers', async () => {
-    const imagesBinding = {
-      info: vi.fn(async () => ({ width: 1600, height: 900 })),
-      input: vi.fn(() => ({
-        transform: vi.fn(() => ({
-          output: vi.fn(async () => ({
-            response: () => new Response(new Uint8Array([9, 8, 7]), {
-              status: 200
-            }),
-            contentType: () => 'image/webp'
-          }))
-        }))
-      }))
-    }
-    const event = createEvent({
-      IMAGES: imagesBinding
-    })
-
-    const response = await createEventPhotoPreviewResponse(event, {
-      body: new Response(pngSignatureBytes).body!,
-      arrayBuffer: async () => pngSignatureBytes.buffer.slice(
-        pngSignatureBytes.byteOffset,
-        pngSignatureBytes.byteOffset + pngSignatureBytes.byteLength
-      ),
-      httpMetadata: {
-        contentType: 'image/png'
-      }
-    })
-
-    expect(response.headers.get('cache-control')).toBe('private, no-store')
-    expect(response.headers.get('content-type')).toBe('image/webp')
-    expect(response.headers.get('vary')).toBe('Cookie')
-    expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([9, 8, 7]))
-  })
-
-  test('uses bounded Images variants for public and protected full-display responses', async () => {
-    const transformCalls: unknown[] = []
-    const arrayBuffer = vi.fn(async () => pngSignatureBytes.buffer.slice(
-      pngSignatureBytes.byteOffset,
-      pngSignatureBytes.byteOffset + pngSignatureBytes.byteLength
-    ))
-    const imagesBinding = {
-      info: vi.fn(async () => ({ width: 1600, height: 900 })),
-      input: vi.fn(() => ({
-        transform: vi.fn((options: unknown) => {
-          transformCalls.push(options)
-          return {
-            output: vi.fn(async () => ({
-              response: () => new Response(new Uint8Array([6, 5, 4])),
-              contentType: () => 'image/webp'
-            }))
-          }
-        })
-      }))
-    }
-    const event = createEvent({
-      IMAGES: imagesBinding
-    })
-    const photoObject = {
-      body: new Response(pngSignatureBytes).body!,
-      arrayBuffer,
-      httpMetadata: {
-        contentType: 'image/png'
-      }
-    }
-    const previewResponse = await createPublicEventPhotoResponse(
-      event,
-      photoObject,
-      'preview'
-    )
-    const originalResponse = await createPublicEventPhotoResponse(
-      event,
-      photoObject,
-      'original'
-    )
-    const privateFullDisplayResponse = await createEventPhotoFullDisplayResponse(event, photoObject)
-
-    expect(eventPhotoVariants.original.name).toBe('full-display')
-    expect(transformCalls).toEqual([
-      {
-        width: eventPhotoVariants.preview.width,
-        height: eventPhotoVariants.preview.height,
-        fit: 'scale-down'
-      },
-      {
-        width: eventPhotoVariants.original.width,
-        height: eventPhotoVariants.original.height,
-        fit: 'scale-down'
-      },
-      {
-        width: eventPhotoVariants.original.width,
-        height: eventPhotoVariants.original.height,
-        fit: 'scale-down'
-      }
-    ])
-    expect(arrayBuffer).not.toHaveBeenCalled()
-    expect(previewResponse.headers.get('cache-control')).toBe('public, max-age=30, stale-if-error=0')
-    expect(originalResponse.headers.get('cloudflare-cdn-cache-control')).toBe('public, max-age=30, stale-if-error=0')
-    expect(privateFullDisplayResponse.headers.get('cache-control')).toBe('private, no-store')
-    expect(privateFullDisplayResponse.headers.get('vary')).toBe('Cookie')
   })
 })

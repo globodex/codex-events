@@ -1,9 +1,14 @@
 import { defineApiHandler } from '#server/http/api-handler'
 import { ApiError } from '#server/http/api-error'
 import {
+  protectedApiCacheControl,
+  protectedApiCdnCacheControl,
+  protectedGalleryPictureCacheControl
+} from '#server/http/cache-policy'
+import { eventPhotoStoredVariantObjectKey } from '#server/domains/events/photo-stored-variants'
+import {
   createEventPhotoDownloadResponse,
-  createEventPhotoFullDisplayResponse,
-  createEventPhotoPreviewResponse,
+  createEventPhotoVariantResponse,
   getEventPhotoObject,
   getEventPhotoRecordOrThrow,
   eventPhotoImageQuerySchema,
@@ -45,7 +50,11 @@ export default defineApiHandler(async (h3Event) => {
     })
   }
 
-  const photoObject = await getEventPhotoObject(h3Event, photo.objectKey)
+  // A download sends the uploaded original. Every other request sends a stored variant of the photo.
+  const photoObject = await getEventPhotoObject(
+    h3Event,
+    query.download ? photo.objectKey : eventPhotoStoredVariantObjectKey(photo.objectKey, query.variant)
+  )
 
   if (!photoObject) {
     throw new ApiError({
@@ -63,9 +72,10 @@ export default defineApiHandler(async (h3Event) => {
     return createEventPhotoDownloadResponse(photoObject, photo)
   }
 
-  if (query.variant === 'preview') {
-    return await createEventPhotoPreviewResponse(h3Event, photoObject)
-  }
-
-  return await createEventPhotoFullDisplayResponse(h3Event, photoObject)
+  // The person's own browser may keep a picture whose address names the revision of the photo.
+  return createEventPhotoVariantResponse(photoObject, {
+    cacheControl: query.v ? protectedGalleryPictureCacheControl : protectedApiCacheControl,
+    cdnCacheControl: protectedApiCdnCacheControl,
+    variesByCookie: true
+  })
 })

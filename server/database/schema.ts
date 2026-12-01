@@ -386,10 +386,10 @@ export const eventPhotos = sqliteTable(
     width: integer('width').notNull(),
     height: integer('height').notNull(),
     // When the preview and the full display picture of the photo were stored next to its original
-    // (`photo-stored-variants.ts`). Empty only for a photo from before stored variants, until the
-    // scheduled Worker has made them.
+    // (`photo-stored-variants.ts`). The upload sets it, so every photo with a file has it; migration
+    // 0099 stops a release when one has not.
     variantsStoredAt: text('variants_stored_at'),
-    // The SHA-256 fingerprint of the uploaded file, as 64 hex characters. Empty like `variantsStoredAt`.
+    // The SHA-256 fingerprint of the uploaded file, as 64 hex characters. The upload sets it.
     contentSha256: text('content_sha256'),
     createdAt: createdAtColumn()
   },

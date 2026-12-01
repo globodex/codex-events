@@ -213,6 +213,46 @@ describe('centralized API response cache policy', () => {
     expectProtectedCacheHeaders(await harness.request('/api/public/events/cacheable/photos/stale/image'))
   })
 
+  // The one protected answer that a browser may keep. Cloudflare still stores none of it.
+  test('lets a browser keep a protected gallery picture, and nothing else that carries the same header', async () => {
+    const browserCacheHeaders = {
+      'cache-control': 'private, max-age=86400, immutable',
+      'cloudflare-cdn-cache-control': 'private, no-store'
+    }
+    const pictureRoute = (path: string, headers: Record<string, string>, status = 200) => ({
+      method: 'get' as const,
+      path,
+      handler: defineApiHandler(() => new Response('picture', { status, headers }))
+    })
+    const harness = createApiRouteTestHarness({
+      routes: [
+        pictureRoute('/api/events/event_1/photos/kept/image', browserCacheHeaders),
+        // The same picture header, but with a header that would let Cloudflare store the picture.
+        pictureRoute('/api/events/event_1/photos/shared/image', {
+          ...browserCacheHeaders,
+          'cloudflare-cdn-cache-control': 'public, max-age=30, stale-if-error=0'
+        }),
+        // The picture headers on a failed answer, and on another protected route.
+        pictureRoute('/api/events/event_1/photos/failed/image', browserCacheHeaders, 404),
+        pictureRoute('/api/account/looks-like-a-picture', browserCacheHeaders)
+      ],
+      nitroPlugins: [databaseBookmarkPlugin as never]
+    })
+    harnesses.push(harness)
+
+    const keptResponse = await harness.request('/api/events/event_1/photos/kept/image')
+    expect(keptResponse.headers.get('cache-control')).toBe('private, max-age=86400, immutable')
+    expect(keptResponse.headers.get('cloudflare-cdn-cache-control')).toBe('private, no-store')
+
+    for (const path of [
+      '/api/events/event_1/photos/shared/image',
+      '/api/events/event_1/photos/failed/image',
+      '/api/account/looks-like-a-picture'
+    ]) {
+      expectProtectedCacheHeaders(await harness.request(path))
+    }
+  })
+
   test('fails closed for public-looking but non-cacheable API paths', async () => {
     const harness = createApiRouteTestHarness({
       routes: [{

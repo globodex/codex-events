@@ -207,11 +207,14 @@ describe('TASK-451 participant photos', () => {
     })
   }
 
-  /** Adds a stored photo with its file to `event_1`. The default is a visible participant photo that `participant` added. */
+  /** Adds a stored photo with its files to `event_1`. The default is a visible participant photo that `participant` added. */
   async function addPhoto(context: Context, photo: Partial<PhotoInsert> & { id: string }) {
     const objectKey = `events/event_1/photos/${photo.id}/fixture`
 
+    // The original, and the two stored variants that the image routes send.
     await context.bucket.put(objectKey, pngBytes)
+    await context.bucket.put(`${objectKey}.preview.webp`, pngBytes)
+    await context.bucket.put(`${objectKey}.full-display.webp`, pngBytes)
     await context.harness.database.insert(eventPhotos).values({
       eventId: 'event_1',
       uploadedByUserId: 'participant',

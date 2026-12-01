@@ -16,12 +16,8 @@ import { getDatabase, type AppDatabase } from '#server/database/client'
 import { eventPhotos, events, userApplications, users } from '#server/database/schema'
 import { ApiError } from '#server/http/api-error'
 import { isApplicationEffectivelyCheckedIn } from '#shared/domains/applications/check-in'
-import {
-  publicEventCacheControl,
-  publicGalleryPhotoCdnCacheControl
-} from '#shared/http/public-cache-topology'
 import { getEventImagesBucket } from './images'
-import { createImageStream, eventPhotoVariants, isImagesBindingLike } from './photo-stored-variants'
+import { createImageStream, eventPhotoVariantContentType, isImagesBindingLike } from './photo-stored-variants'
 import {
   getVisibleEventOrThrow,
   routeIdParamsSchema
@@ -1178,12 +1174,6 @@ export async function requireEventPhotoUploadAccess(h3Event: H3Event, eventId: s
   }
 }
 
-type EventPhotoResponseOptions = {
-  cacheControl?: string
-  cdnCacheControl?: string
-  includeCookieVary?: boolean
-}
-
 type EventPhotoObject = NonNullable<Awaited<ReturnType<typeof getEventPhotoObject>>>
 
 export function createEventPhotoDownloadResponse(
@@ -1205,82 +1195,26 @@ export function createEventPhotoDownloadResponse(
   })
 }
 
-async function createTransformedEventPhotoResponse(
-  event: H3Event,
-  photoObject: EventPhotoObject,
-  variant: (typeof eventPhotoVariants)[EventPhotoImageVariant],
-  options?: EventPhotoResponseOptions
-) {
-  const transformed = await getImagesBinding(event)
-    .input(photoObject.body)
-    .transform({
-      width: variant.width,
-      height: variant.height,
-      fit: variant.fit
-    })
-    .output({
-      format: 'image/webp',
-      quality: variant.quality
-    })
+/** Who may keep a preview or a full display picture, and for how long. */
+export interface EventPhotoVariantCaching {
+  cacheControl: string
+  cdnCacheControl: string
+  /** True for a protected picture: a browser then reuses its copy only for the same session cookie. */
+  variesByCookie: boolean
+}
 
-  const response = transformed.response()
+/** The image response for a stored variant of a photo (`photo-stored-variants.ts`). */
+export function createEventPhotoVariantResponse(variantObject: EventPhotoObject, caching: EventPhotoVariantCaching) {
   const headers: Record<string, string> = {
-    'cache-control': options?.cacheControl ?? privateEventPhotoCacheControl,
-    'content-type': transformed.contentType(),
+    'cache-control': caching.cacheControl,
+    'cloudflare-cdn-cache-control': caching.cdnCacheControl,
+    'content-type': eventPhotoVariantContentType,
     'x-content-type-options': 'nosniff'
   }
 
-  if (options?.cdnCacheControl) {
-    headers['cloudflare-cdn-cache-control'] = options.cdnCacheControl
-  }
-
-  if (options?.includeCookieVary ?? true) {
+  if (caching.variesByCookie) {
     headers.vary = 'Cookie'
   }
 
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers
-  })
-}
-
-export async function createPublicEventPhotoResponse(
-  event: H3Event,
-  photoObject: EventPhotoObject,
-  variant: EventPhotoImageVariant,
-  options?: Pick<EventPhotoResponseOptions, 'includeCookieVary'>
-) {
-  return createTransformedEventPhotoResponse(
-    event,
-    photoObject,
-    eventPhotoVariants[variant],
-    {
-      cacheControl: publicEventCacheControl,
-      cdnCacheControl: publicGalleryPhotoCdnCacheControl,
-      includeCookieVary: options?.includeCookieVary ?? false
-    }
-  )
-}
-
-export async function createEventPhotoPreviewResponse(
-  event: H3Event,
-  photoObject: EventPhotoObject
-) {
-  return createTransformedEventPhotoResponse(
-    event,
-    photoObject,
-    eventPhotoVariants.preview
-  )
-}
-
-export async function createEventPhotoFullDisplayResponse(
-  event: H3Event,
-  photoObject: EventPhotoObject
-) {
-  return createTransformedEventPhotoResponse(
-    event,
-    photoObject,
-    eventPhotoVariants.original
-  )
+  return new Response(variantObject.body, { headers })
 }

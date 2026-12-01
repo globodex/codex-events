@@ -4,14 +4,15 @@
 // the photo viewer. Cloudflare Images makes both from the uploaded original. This happens once, when
 // the photo is added, and the two pictures are stored in R2 next to the original.
 //
+// The image routes of the gallery send these stored pictures. Nothing is resized when a photo is viewed.
+//
 // This module owns what the two variants are, where they are stored, and how they are made.
 import type { EventPhotoImageVariant } from '#shared/domains/events/photos'
-import type { AppDatabase } from '#server/database/client'
 
-import { and, asc, eq, isNotNull, isNull } from 'drizzle-orm'
-
-import { eventPhotos } from '#server/database/schema'
 import { eventPhotoImageVariantValues } from '#shared/domains/events/photos'
+
+/** Every stored variant is a WebP picture. */
+export const eventPhotoVariantContentType = 'image/webp'
 
 /**
  * The two variants, by the variant name of the image address (`variant=preview` or `variant=original`).
@@ -65,13 +66,11 @@ export interface ImagesBindingLike {
 
 /** The part of the event images bucket (R2) that this module uses. */
 export interface EventPhotoBucketLike {
-  get: (key: string) => Promise<{ body: ReadableStream<Uint8Array> } | null>
   put: (
     key: string,
     value: ArrayBuffer | ArrayBufferView | ReadableStream<Uint8Array>,
     options?: { httpMetadata?: { contentType?: string } }
   ) => Promise<unknown>
-  delete: (key: string) => Promise<void>
 }
 
 export function isImagesBindingLike(value: unknown): value is ImagesBindingLike {
@@ -81,17 +80,6 @@ export function isImagesBindingLike(value: unknown): value is ImagesBindingLike 
 
   const candidate = value as Partial<ImagesBindingLike>
   return typeof candidate.info === 'function' && typeof candidate.input === 'function'
-}
-
-export function isEventPhotoBucketLike(value: unknown): value is EventPhotoBucketLike {
-  if (!value || typeof value !== 'object') {
-    return false
-  }
-
-  const candidate = value as Partial<EventPhotoBucketLike>
-  return typeof candidate.get === 'function'
-    && typeof candidate.put === 'function'
-    && typeof candidate.delete === 'function'
 }
 
 /** Cloudflare Images reads a picture from a stream. This wraps the bytes of a file into one. */
@@ -120,7 +108,7 @@ export function eventPhotoStoredVariantObjectKeys(objectKey: string) {
 /** Makes the two variants from the bytes of the original and stores them next to it. */
 export async function storeEventPhotoVariants(options: {
   images: ImagesBindingLike
-  bucket: Pick<EventPhotoBucketLike, 'put'>
+  bucket: EventPhotoBucketLike
   /** The R2 key of the original. */
   objectKey: string
   /** The bytes of the original. */
@@ -131,12 +119,12 @@ export async function storeEventPhotoVariants(options: {
     const picture = await options.images
       .input(createImageStream(options.data))
       .transform({ width, height, fit })
-      .output({ format: 'image/webp', quality })
+      .output({ format: eventPhotoVariantContentType, quality })
 
     await options.bucket.put(
       eventPhotoStoredVariantObjectKey(options.objectKey, variant),
       await picture.response().arrayBuffer(),
-      { httpMetadata: { contentType: picture.contentType() } }
+      { httpMetadata: { contentType: eventPhotoVariantContentType } }
     )
   }))
 }
@@ -147,84 +135,4 @@ export async function eventPhotoContentSha256(data: Uint8Array) {
   const digest = await crypto.subtle.digest('SHA-256', data as BufferSource)
 
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
-}
-
-/** How many photos one run reads from the database. A run also ends when its time is over. */
-export const photosPerStoredVariantRun = 200
-
-/**
- * Gives photos from before stored variants their two variants and their fingerprint.
- *
- * The scheduled Worker calls this (`server/plugins/event-photo-stored-variants.ts`). One run takes
- * the oldest waiting photos and works on them one after the other, so Cloudflare Images gets two
- * requests at a time. A photo that fails is logged and stays waiting: the next run takes it again.
- */
-export async function storeVariantsOfPhotosWithoutThem(options: {
-  database: AppDatabase
-  bucket: EventPhotoBucketLike
-  images: ImagesBindingLike
-  /** The run starts no new photo after this moment, in milliseconds as from `Date.now()`. */
-  stopAt: number
-}) {
-  const waitingPhotos = await options.database
-    .select({ id: eventPhotos.id, objectKey: eventPhotos.objectKey })
-    .from(eventPhotos)
-    .where(and(isNull(eventPhotos.variantsStoredAt), isNotNull(eventPhotos.objectKey)))
-    .orderBy(asc(eventPhotos.createdAt))
-    .limit(photosPerStoredVariantRun)
-  const run = { waiting: waitingPhotos.length, stored: 0, failed: 0 }
-
-  for (const photo of waitingPhotos) {
-    if (Date.now() >= options.stopAt) {
-      break
-    }
-
-    try {
-      if (await storeVariantsOfOnePhoto(options, photo.id, photo.objectKey!)) {
-        run.stored += 1
-      }
-    } catch (error) {
-      run.failed += 1
-      console.error('The stored variants of a gallery photo could not be made.', {
-        photoId: photo.id,
-        reason: error instanceof Error ? error.message : 'unknown'
-      })
-    }
-  }
-
-  return run
-}
-
-/** Answers false when the photo was removed while its variants were made. */
-async function storeVariantsOfOnePhoto(
-  options: Pick<Parameters<typeof storeVariantsOfPhotosWithoutThem>[0], 'database' | 'bucket' | 'images'>,
-  photoId: string,
-  objectKey: string
-) {
-  const original = await options.bucket.get(objectKey)
-
-  if (!original) {
-    throw new Error('The original is not in the bucket.')
-  }
-
-  const data = new Uint8Array(await new Response(original.body).arrayBuffer())
-  await storeEventPhotoVariants({ images: options.images, bucket: options.bucket, objectKey, data })
-
-  const updatedRows = await options.database
-    .update(eventPhotos)
-    .set({
-      variantsStoredAt: new Date().toISOString(),
-      contentSha256: await eventPhotoContentSha256(data)
-    })
-    .where(and(eq(eventPhotos.id, photoId), eq(eventPhotos.objectKey, objectKey)))
-    .returning({ id: eventPhotos.id })
-
-  if (updatedRows.length > 0) {
-    return true
-  }
-
-  // The photo was removed while its variants were made. Its cleanup may already be over, so the
-  // variants that were just stored are removed here.
-  await Promise.all(eventPhotoStoredVariantObjectKeys(objectKey).map(key => options.bucket.delete(key)))
-  return false
 }
