@@ -1,10 +1,11 @@
 ---
 id: TASK-528
 title: Rebuild the event gallery for large photo archives
-status: To Do
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-01T17:13:00Z'
+updated_date: '2026-12-01T22:30:00Z'
 labels: []
 milestone: m-3
 dependencies: []
@@ -20,18 +21,45 @@ On 2026-12-01 the gallery of the Vienna Build event got 720 photographer photos 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Every subtask is done and released
-- [ ] #2 A fast scroll through a gallery of several hundred photos makes no request to Cloudflare Images
+- [x] #1 Every subtask is done and released
+- [x] #2 A fast scroll through a gallery of several hundred photos makes no request to Cloudflare Images
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Canonical docs were updated or confirmed unchanged
-- [ ] #2 Code behavior matches canonical docs
-- [ ] #3 Relevant validation commands pass
-- [ ] #4 Tests were added or updated when behavior changed
-- [ ] #5 Test gaps are documented when automation is not practical
-- [ ] #6 Config and developer workflow docs were updated when setup changed
-- [ ] #7 Auth and permissions changes follow the documented platform model
-- [ ] #8 Risks and follow ups are recorded in the task summary
+- [x] #1 Canonical docs were updated or confirmed unchanged
+- [x] #2 Code behavior matches canonical docs
+- [x] #3 Relevant validation commands pass
+- [x] #4 Tests were added or updated when behavior changed
+- [x] #5 Test gaps are documented when automation is not practical
+- [x] #6 Config and developer workflow docs were updated when setup changed
+- [x] #7 Auth and permissions changes follow the documented platform model
+- [x] #8 Risks and follow ups are recorded in the task summary
 <!-- DOD:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+The event gallery is rebuilt for large photo archives. All six subtasks are done and released (v1.34.0 to v1.37.0, 2026-12-01).
+
+What is true now
+- A photo gets its preview and its full display picture once, when it is added (TASK-528.1). Viewing sends these stored pictures and calls Cloudflare Images for nothing; the person's own browser keeps a protected picture for one day, Cloudflare stores none (TASK-528.2). The 1,354 photos from before the change got their pictures from a scheduled run before reading switched over.
+- An upload leaves out a file that the gallery already holds (TASK-528.3).
+- The gallery page shows one named list at a time, loads it in steps of 60 photos and offers 'From participants' as its own filter button (TASK-528.4).
+- A photo card is the picture with its caption and download button over it, and one line of controls for the people who manage the gallery (TASK-528.5).
+- The photos of a list stand as a mosaic, and the photo viewer leads through the list in its order (TASK-528.6).
+
+Evidence
+- On the live site a fast scroll through 336 previews answered 200 for every picture after v1.35.0 (before: 98 of 701 failed on a phone, TASK-527). The subtasks hold their own validation records.
+
+Not built, on purpose
+- A select mode for changing many photos at once: Alex asked for switches on each card instead.
+
+Risks and limits
+- A browser can keep a picture for up to one day after its person lost access to the gallery.
+- Uploads need Cloudflare Images for the two display pictures.
+- Safari on a real iPhone was not tested.
+
+Follow ups
+- None created.
+<!-- SECTION:FINAL_SUMMARY:END -->

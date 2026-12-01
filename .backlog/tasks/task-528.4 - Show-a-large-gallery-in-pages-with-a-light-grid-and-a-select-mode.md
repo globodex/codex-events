@@ -7,7 +7,7 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-01T17:14:00Z'
-updated_date: '2026-12-01T21:15:00Z'
+updated_date: '2026-12-01T22:30:00Z'
 labels: []
 milestone: m-3
 dependencies: []
@@ -67,6 +67,8 @@ Changes to the plan and the criteria, and why. (1) The page does not read furthe
 Closest existing analogs, and what was reused: useParticipantListRead (the growing list of one page request) for useGalleryPhotoListRead; EventGalleryPanel and its filter buttons for the lists. No new component.
 
 Found while reading the finished change: the photo viewer reads the photo links of the page when it opens, so with pages it would have stopped at the 60 loaded photos and gone round to the first one. The viewer now stops at the first and at the last photo, asks for the next photos from the third last loaded photo on, and takes over photos that arrive while it is open. The public event page uses the same panel, so its viewer also stops at the ends now. The browser scenario for this fails when either the request for more photos or the refresh of the open viewer is switched off (both tried).
+
+Released in v1.36.0 on 2026-12-01 and checked on the live site in Chrome: filter buttons with the counts of the lists, 60 photos in the first read (6 KB), more photos near the end of the list, and the list 'From participants' with its 5 photos. The check also showed that one move to the end asked for two steps; TASK-528.6 fixed that.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-01T21:52:00Z'
-updated_date: '2026-12-01T22:10:00Z'
+updated_date: '2026-12-01T22:30:00Z'
 labels: []
 milestone: m-3
 dependencies: []
@@ -49,6 +49,8 @@ Closest existing analog: the photo grid of EventGalleryPanel, which stays the ow
 The photo viewer no longer reads the photo links of the page, because the mosaic keeps them in the order of its columns. It takes its photos from the photo list (PhotoSwipe filters numItems and itemData) and is opened by a click handler on the mosaic. So its photo numbers are always the numbers of the list, also when a card shows no picture.
 
 Found on the live site after v1.36.0 (2026-12-01): one move to the end of the list asked for two steps of photos (reads with 120 and then 180 rows). The panel kept 'near the end' as a value and asked again when the answer arrived, before the browser had said that the end was far away again. The marker at the end of the list is now made anew for every change of the photo count and the panel asks only when a marker comes on screen. The scenario for this fails with the old logic (tried: 130 instead of 120 photos).
+
+Released in v1.37.0 on 2026-12-01 and checked on the live site in Chrome (event team view, 1512 px wide): four columns that end within 100 px of each other after 120 photos; one move to the end of the list asked for one step (60 to 120 photos, one read); the photo viewer led from photo 1 to the top photos of the second and the third column, which are photos 2 and 3 of the list, and its arrow to the previous photo was off at photo 1.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
