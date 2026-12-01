@@ -6,7 +6,7 @@ Feature: Participant photos
     Given I open my event page of "participant-photos-fixture-event" as "regular_user"
     When I open the activity "Gallery" from my next step
     And I add the photo "build-day-table.png" to the gallery
-    Then I should see my photo under "Photos from participants"
+    Then I should see my photo in the list "From participants"
     When event staff hide the photo "build-day-table.png" in the gallery of "participant-photos-fixture-event"
     Then the gallery of "participant-photos-fixture-event" should show no participant photos to "regular_user"
 
@@ -33,6 +33,21 @@ Feature: Participant photos
   Scenario: Only the browser of the person may keep a picture of the gallery
     Given event staff add the photo "kept-picture.png" to the gallery of "participant-photos-fixture-event"
     Then the browser may keep the picture of the photo "kept-picture.png" for one day, and Cloudflare may not
+
+  @task-528-4
+  Scenario: A long photo list loads its next photos near its end
+    Given I open the gallery of "gallery-pages-fixture-event" as event staff
+    Then the gallery should list 60 of its 61 photos
+    When I go to the end of the photo list
+    Then the gallery should list all 61 photos
+
+  @task-528-4
+  Scenario: The photo viewer leads on into photos that the page has not loaded yet
+    Given I open the gallery of "gallery-pages-fixture-event" as event staff
+    Then the gallery should list 60 of its 61 photos
+    When I open the last listed photo in the photo viewer
+    And I go to the next photo in the photo viewer
+    Then the photo viewer should show the last photo of the list as photo 61 of 61
 
   @task-528-3
   Scenario: A photo that is already in the gallery is not added again

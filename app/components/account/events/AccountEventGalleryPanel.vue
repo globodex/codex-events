@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { EventPhotoRecord, EventPhotoUploadResult } from '#shared/domains/events/photos'
+import type { EventPhotoListView, EventPhotoRecord, EventPhotoUploadResult } from '#shared/domains/events/photos'
 import type { ApiDataResponse } from '~/lib/api'
 import type { PendingGalleryPhotoChange } from '~/domains/events/gallery'
 import type { AccountEventGalleryPage } from '#shared/domains/events/account-event-gallery-page'
@@ -13,14 +13,22 @@ import {
   describeEventGalleryUpload
 } from '~/domains/events/gallery'
 import { useApiClient } from '~/composables/useApiClient'
-
-type AccountEventGalleryFilter = 'all' | 'highlighted' | 'not-highlighted' | 'public'
+import { offeredEventPhotoListViews } from '#shared/domains/events/photos'
 
 const props = withDefaults(defineProps<{
   eventId: string
   eventSlug: string
   canManage: boolean
+  /** The gallery page: one named photo list, as far as it is loaded, and the counts of every list. */
   page: AccountEventGalleryPage | null
+  /** The list whose filter button is pressed. Null while the gallery offers no list. */
+  shownView: EventPhotoListView | null
+  /** True while the photos of `page` still belong to another list than `shownView`. */
+  isSwitchingView: boolean
+  /** True when the list on screen holds more photos than `page` has loaded. */
+  hasMorePhotos: boolean
+  isLoadingMorePhotos: boolean
+  /** Reads the list on screen again, with as many photos as it has loaded. */
   refreshPage: (eventSlug: string) => Promise<void>
   /** The page that shows the next-step card. Null when the event shows no next-step card. */
   nextStepHref: string | null
@@ -29,6 +37,11 @@ const props = withDefaults(defineProps<{
   loadErrorMessage: ''
 })
 
+const emit = defineEmits<{
+  showView: [view: EventPhotoListView]
+  loadMorePhotos: []
+}>()
+
 const apiFetch = useApiClient()
 const toast = useToast()
 const eventId = computed(() => props.eventId.trim())
@@ -36,84 +49,67 @@ const canManage = computed(() => props.canManage)
 // The server decides who adds photos as a participant. The gallery page carries its answer.
 const canAddParticipantPhotos = computed(() => props.page?.canAddParticipantPhotos ?? false)
 const canUpload = computed(() => canManage.value || canAddParticipantPhotos.value)
+// The people who manage the gallery add photos of the event team. A participant adds participant photos.
+const listOfNewPhotos = computed<EventPhotoListView>(() => canManage.value ? 'event-team' : 'participants')
 const mutationErrorMessage = ref('')
 const pendingPhotoChange = shallowRef<PendingGalleryPhotoChange | null>(null)
 const isUploading = ref(false)
 const uploadingItems = ref(createEventGalleryUploadItems([]))
 const photos = computed(() => props.page?.photos ?? [])
-const selectedFilter = shallowRef<AccountEventGalleryFilter | null>(null)
+// Every photo of the gallery that the viewer may see: the photos of the event team and those from participants.
+const galleryPhotoCount = computed(() =>
+  props.page ? props.page.viewCounts['event-team'] + props.page.viewCounts.participants : 0
+)
 
-// The gallery shows two lists. The filter and the highlights belong to the photos of the event
-// team. The photos that participants added are always listed in full, in their own section.
-const eventTeamPhotos = computed(() => photos.value.filter(photo => photo.isParticipantUpload !== true))
-const participantPhotos = computed(() => photos.value.filter(photo => photo.isParticipantUpload === true))
-const highlightedPhotoCount = computed(() => eventTeamPhotos.value.filter(photo => photo.isHighlighted === true).length)
-const notHighlightedPhotoCount = computed(() => eventTeamPhotos.value.length - highlightedPhotoCount.value)
-const publicPhotoCount = computed(() => eventTeamPhotos.value.filter(photo => photo.isPubliclyVisible).length)
-const galleryFilterOptions = computed<Array<{
-  label: string
-  value: AccountEventGalleryFilter
-  count: number
-}>>(() => {
-  // The filter chooses among the photos of the event team, so it is shown when there are some.
-  if (eventTeamPhotos.value.length === 0) {
+// The people who manage the gallery sort its photos. Everyone else browses them.
+const listLabels = computed<Record<EventPhotoListView, string>>(() => ({
+  'event-team': canManage.value ? 'All' : 'All photos',
+  'highlighted': canManage.value ? 'Highlighted' : 'Highlights',
+  'not-highlighted': 'Not highlighted',
+  'public': 'Public',
+  'participants': 'From participants'
+}))
+// One filter button for every list that the gallery offers this viewer, with the size of the list.
+const galleryFilterOptions = computed(() => {
+  const page = props.page
+
+  if (!page) {
     return []
   }
 
-  if (canManage.value) {
-    return [
-      { label: 'All', value: 'all', count: eventTeamPhotos.value.length },
-      { label: 'Highlighted', value: 'highlighted', count: highlightedPhotoCount.value },
-      { label: 'Not highlighted', value: 'not-highlighted', count: notHighlightedPhotoCount.value },
-      { label: 'Public', value: 'public', count: publicPhotoCount.value }
-    ]
-  }
-
-  if (highlightedPhotoCount.value > 0 || selectedFilter.value === 'highlighted') {
-    return [
-      { label: 'Highlights', value: 'highlighted', count: highlightedPhotoCount.value },
-      { label: 'All photos', value: 'all', count: eventTeamPhotos.value.length }
-    ]
-  }
-
-  return [
-    { label: 'All photos', value: 'all', count: eventTeamPhotos.value.length }
-  ]
-})
-// The first available filter is the default. Only an explicit choice overrides it.
-const galleryFilter = computed({
-  get: () => galleryFilterOptions.value.find(option => option.value === selectedFilter.value)?.value
-    ?? galleryFilterOptions.value[0]?.value ?? 'all',
-  set: (value: AccountEventGalleryFilter) => { selectedFilter.value = value }
-})
-const visiblePhotos = computed(() => {
-  if (galleryFilter.value === 'highlighted') {
-    return eventTeamPhotos.value.filter(photo => photo.isHighlighted === true)
-  }
-
-  if (galleryFilter.value === 'not-highlighted') {
-    return eventTeamPhotos.value.filter(photo => photo.isHighlighted !== true)
-  }
-
-  if (galleryFilter.value === 'public') {
-    return eventTeamPhotos.value.filter(photo => photo.isPubliclyVisible)
-  }
-
-  return eventTeamPhotos.value
+  return offeredEventPhotoListViews(page.viewCounts, {
+    managesGallery: canManage.value,
+    canAddParticipantPhotos: page.canAddParticipantPhotos
+  }).map(view => ({
+    label: listLabels.value[view],
+    value: view,
+    count: page.viewCounts[view]
+  }))
 })
 // The description explains the controls of the people who manage the gallery. Participants have none.
 const panelDescription = computed(() => canManage.value
   ? 'Upload the full event archive, mark the strongest photos as highlights, and choose which images also appear on the public page.'
   : ''
 )
-const emptyStateDescription = computed(() => canManage.value
-  ? 'Upload the first JPEG or PNG image to start the event gallery.'
-  : 'Gallery photos will appear here once the event team adds them.'
+// A participant who adds photos learns who sees them, next to the list they go into.
+const listNote = computed(() => props.shownView === 'participants' && canAddParticipantPhotos.value
+  ? 'Other participants and the event team can see your photos.'
+  : ''
 )
+const emptyStateDescription = computed(() => {
+  if (canManage.value) {
+    return 'Upload the first JPEG or PNG image to start the event gallery.'
+  }
 
-watch(eventId, () => {
-  selectedFilter.value = null
+  return canAddParticipantPhotos.value
+    ? 'Add the first one.'
+    : 'Gallery photos will appear here once the event team adds them.'
 })
+// What an empty list says while other lists of the gallery hold photos.
+const emptyListDescription = computed(() => props.shownView === 'participants' && canAddParticipantPhotos.value
+  ? 'No participant has added a photo yet. Add the first one.'
+  : 'Switch filters to keep browsing the event gallery.'
+)
 
 async function uploadPhotos(files: File[]) {
   if (!canUpload.value || files.length === 0 || isUploading.value) {
@@ -160,8 +156,13 @@ async function uploadPhotos(files: File[]) {
       ? `${addedCount} ${addedCount === 1 ? 'photo was' : 'photos were'} added before the upload stopped. ${errorMessage}`
       : errorMessage
   } finally {
-    // An upload that stopped halfway also added photos.
-    if (addedCount > 0) await props.refreshPage(eventSlug)
+    // An upload that stopped halfway also added photos. The gallery then shows the list that the
+    // new photos went into, from its start, or reads that list again when it is already on screen.
+    if (addedCount > 0 && props.shownView !== listOfNewPhotos.value) {
+      emit('showView', listOfNewPhotos.value)
+    } else if (addedCount > 0) {
+      await props.refreshPage(eventSlug)
+    }
     uploadingItems.value = []
     isUploading.value = false
   }
@@ -235,18 +236,21 @@ function toggleHidden({ photo, value }: { photo: EventPhotoRecord, value: boolea
 
 <template>
   <EventGalleryPanel
-    v-model:active-filter="galleryFilter"
+    :active-filter="props.shownView ?? ''"
     :description="panelDescription"
-    :photos="visiblePhotos"
-    :participant-photos="participantPhotos"
-    :total-photo-count="photos.length"
+    :photos="photos"
+    :total-photo-count="galleryPhotoCount"
     :filter-options="galleryFilterOptions"
     :can-manage="canManage"
-    :can-add-participant-photos="canAddParticipantPhotos"
+    :can-add-photos="canUpload"
+    :list-note="listNote"
+    :has-more-photos="props.hasMorePhotos"
+    :is-loading-more-photos="props.isLoadingMorePhotos"
     :show-curation-badges="true"
     :show-uploader="true"
-    :is-loading="!props.page && !props.loadErrorMessage"
+    :is-loading="(!props.page && !props.loadErrorMessage) || props.isSwitchingView"
     :load-error-message="props.loadErrorMessage"
+    :retry-load="() => props.refreshPage(props.eventSlug)"
     :mutation-error-message="mutationErrorMessage"
     :is-uploading="isUploading"
     :uploading-items="uploadingItems"
@@ -255,7 +259,9 @@ function toggleHidden({ photo, value }: { photo: EventPhotoRecord, value: boolea
     empty-state-title="No gallery photos yet"
     :empty-state-description="emptyStateDescription"
     empty-filtered-state-title="No photos in this view"
-    empty-filtered-state-description="Switch filters to keep browsing the event gallery."
+    :empty-filtered-state-description="emptyListDescription"
+    @update:active-filter="emit('showView', $event as EventPhotoListView)"
+    @load-more-photos="emit('loadMorePhotos')"
     @upload-photos="uploadPhotos"
     @delete-photo="deletePhoto"
     @toggle-public-visibility="togglePublicVisibility"

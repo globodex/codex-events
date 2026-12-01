@@ -4,7 +4,7 @@ import { apiData } from '#server/http/api-response'
 import {
   getEventPhotoRecordOrThrow,
   eventPhotoParamsSchema,
-  listEventPhotoRecords,
+  getEventPhotoRecordForViewer,
   requireEventPhotoManageAccess,
   setEventPhotoPublicVisibility,
   updateEventPhotoPublicVisibilityBodySchema
@@ -39,10 +39,7 @@ export const applicationOperation = defineStructuredRouteOperation({
     }
   })
 
-  const photos = await listEventPhotoRecords(database, eventId, viewer)
-  const updatedPhoto = photos.find(entry => entry.id === photo.id)
-
-  return apiData(updatedPhoto!)
+  return apiData((await getEventPhotoRecordForViewer(database, eventId, viewer, photo.id))!)
 })
 
 export default defineStructuredOperationApiHandler(applicationOperation)

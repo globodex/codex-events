@@ -820,41 +820,6 @@ function serializeEventPhotoRecord(
   }
 }
 
-/**
- * The protected gallery of an event as this viewer may see it, oldest photo first.
- *
- * A viewer who does not manage the gallery gets no hidden photo and does not learn who added a
- * participant photo.
- */
-export async function listEventPhotoRecords(
-  database: AppDatabase,
-  eventId: string,
-  viewer: EventPhotoViewer
-) {
-  const photos = await database.query.eventPhotos.findMany({
-    where: viewablePhotosOfEvent(eventId, viewer),
-    orderBy: [asc(eventPhotos.createdAt)]
-  })
-
-  const uploaders = await database
-    .select(getTableColumns(users))
-    .from(users)
-    .innerJoin(eventPhotos, eq(eventPhotos.uploadedByUserId, users.id))
-    .where(eq(eventPhotos.eventId, eventId))
-  const usersById = new Map(uploaders.map(user => [user.id, user] as const))
-
-  return photos.map((photo) => {
-    const mayKnowUploader = viewer.canManage || !photo.isParticipantUpload
-
-    return serializeEventPhotoRecord(photo, {
-      imagePathBuilder: (photoId, variant, version) => buildEventPhotoImageUrl(eventId, photoId, variant, version),
-      includeProtectedGalleryFields: true,
-      uploadedByUserId: mayKnowUploader ? photo.uploadedByUserId : null,
-      uploader: mayKnowUploader ? usersById.get(photo.uploadedByUserId) ?? null : null
-    })
-  })
-}
-
 /** The photos that belong to one named list of the gallery (`eventPhotoListViewValues`). */
 function photosOfListView(view: EventPhotoListView) {
   const ofEventTeam = eq(eventPhotos.isParticipantUpload, false)
@@ -873,30 +838,53 @@ function photosOfListView(view: EventPhotoListView) {
   }
 }
 
-/**
- * One page of the protected gallery of an event as this viewer may see it, oldest photo first,
- * and how many photos the whole list holds. Without a view, the list holds every photo.
- *
- * A viewer who does not manage the gallery gets no hidden photo and does not learn who added a
- * participant photo.
- */
-export async function listEventPhotoPage(
-  database: AppDatabase,
-  eventId: string,
-  viewer: EventPhotoViewer,
-  query: z.infer<typeof listEventPhotosQuerySchema>
-) {
-  const photosOfList = and(
-    viewablePhotosOfEvent(eventId, viewer),
-    query.view ? photosOfListView(query.view) : undefined
-  )
-  const rows = await database
+/** The photos of the protected gallery with the person who added each of them. Callers add the condition and the order. */
+function selectPhotosWithUploader(database: AppDatabase) {
+  return database
     .select({
       photo: eventPhotos,
       uploader: { id: users.id, displayName: users.displayName }
     })
     .from(eventPhotos)
     .innerJoin(users, eq(users.id, eventPhotos.uploadedByUserId))
+}
+
+/**
+ * A photo of the protected gallery as this viewer receives it. A viewer who does not manage the
+ * gallery does not learn who added a participant photo.
+ */
+function toProtectedPhotoRecord(
+  row: { photo: EventPhotoRow, uploader: { id: string, displayName: string } },
+  viewer: EventPhotoViewer
+) {
+  const mayKnowUploader = viewer.canManage || !row.photo.isParticipantUpload
+
+  return serializeEventPhotoRecord(row.photo, {
+    imagePathBuilder: (photoId, variant, version) =>
+      buildEventPhotoImageUrl(row.photo.eventId, photoId, variant, version),
+    includeProtectedGalleryFields: true,
+    uploadedByUserId: mayKnowUploader ? row.photo.uploadedByUserId : null,
+    uploader: mayKnowUploader ? row.uploader : null
+  })
+}
+
+/**
+ * One page of the protected gallery of an event as this viewer may see it, oldest photo first,
+ * and how many photos the whole list holds. Without a view, the list holds every photo.
+ *
+ * A viewer who does not manage the gallery gets no hidden photo.
+ */
+export async function listEventPhotoPage(
+  database: AppDatabase,
+  eventId: string,
+  viewer: EventPhotoViewer,
+  query: { view?: EventPhotoListView, page: number, page_size: number }
+) {
+  const photosOfList = and(
+    viewablePhotosOfEvent(eventId, viewer),
+    query.view ? photosOfListView(query.view) : undefined
+  )
+  const rows = await selectPhotosWithUploader(database)
     .where(photosOfList)
     // The id settles the order of photos with the same time, so no photo moves between two pages.
     .orderBy(asc(eventPhotos.createdAt), asc(eventPhotos.id))
@@ -909,17 +897,21 @@ export async function listEventPhotoPage(
 
   return {
     total,
-    photos: rows.map(({ photo, uploader }) => {
-      const mayKnowUploader = viewer.canManage || !photo.isParticipantUpload
-
-      return serializeEventPhotoRecord(photo, {
-        imagePathBuilder: (photoId, variant, version) => buildEventPhotoImageUrl(eventId, photoId, variant, version),
-        includeProtectedGalleryFields: true,
-        uploadedByUserId: mayKnowUploader ? photo.uploadedByUserId : null,
-        uploader: mayKnowUploader ? uploader : null
-      })
-    })
+    photos: rows.map(row => toProtectedPhotoRecord(row, viewer))
   }
+}
+
+/** One photo of the protected gallery as this viewer may see it, or null when they may not receive it. */
+export async function getEventPhotoRecordForViewer(
+  database: AppDatabase,
+  eventId: string,
+  viewer: EventPhotoViewer,
+  photoId: string
+) {
+  const [row] = await selectPhotosWithUploader(database)
+    .where(and(viewablePhotosOfEvent(eventId, viewer), eq(eventPhotos.id, photoId)))
+
+  return row ? toProtectedPhotoRecord(row, viewer) : null
 }
 
 /** How many photos each named list of the gallery holds for this viewer. One read counts them all. */

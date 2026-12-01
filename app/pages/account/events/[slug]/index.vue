@@ -119,6 +119,7 @@ import {
   createParticipantListRead,
   useParticipantListRead
 } from '~/composables/useParticipantListRead'
+import { createGalleryPhotoListRead, useGalleryPhotoListRead } from '~/composables/useGalleryPhotoListRead'
 
 definePageMeta({
   middleware: ['require-platform-account']
@@ -482,9 +483,15 @@ const canViewProgram = computed(() => canViewEventProgram({
   isStaff: currentEventRole.value?.isStaff ?? false,
   approved: applicationStatus.value === 'approved'
 }))
+// What the gallery request asks the server for. Another photo list or more rows replace it.
+const galleryPhotoListRead = shallowRef(createGalleryPhotoListRead())
 const galleryPageRequest = useAccountEventPageRequest<AccountEventGalleryPage>(slug, 'gallery', {
   enabled: () => activeSection.value === 'gallery',
-  query: pageState.queryForPage('gallery')
+  query: computed(() => ({
+    ...pageState.queryForPage('gallery'),
+    galleryView: galleryPhotoListRead.value.view,
+    galleryRows: galleryPhotoListRead.value.rows
+  }))
 })
 const feedbackPageRequest = useAccountEventPageRequest<AccountEventFeedbackPage>(slug, 'feedback', {
   enabled: () => activeSection.value === 'feedback',
@@ -587,6 +594,19 @@ const {
   page: participantsPage,
   isReading: participantsPageRequest.pending,
   serverRead: participantListRead
+})
+
+const {
+  hasMore: galleryHasMorePhotos,
+  isLoadingMore: isLoadingMoreGalleryPhotos,
+  isSwitchingView: isSwitchingGalleryView,
+  loadMore: loadMoreGalleryPhotos,
+  shownView: shownGalleryView,
+  showView: showGalleryView
+} = useGalleryPhotoListRead({
+  page: galleryPage,
+  isReading: galleryPageRequest.pending,
+  serverRead: galleryPhotoListRead
 })
 
 const rostersPageRequest = useAccountEventPageRequest<AccountEventRostersPage>(slug, 'rosters', {
@@ -1829,9 +1849,15 @@ useSeoMeta({
           :event-id="workspaceEventId"
           :can-manage="canAdmin || canJudge || canViewParticipantsAndTeams"
           :page="galleryPage"
+          :shown-view="shownGalleryView"
+          :is-switching-view="isSwitchingGalleryView"
+          :has-more-photos="galleryHasMorePhotos"
+          :is-loading-more-photos="isLoadingMoreGalleryPhotos"
           :next-step-href="nextStepHref"
           :load-error-message="galleryPageRequest.errorMessage.value"
           :refresh-page="galleryPageRequest.refreshFor"
+          @show-view="showGalleryView"
+          @load-more-photos="loadMoreGalleryPhotos"
         />
       </section>
 

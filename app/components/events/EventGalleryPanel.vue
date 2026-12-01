@@ -4,6 +4,10 @@ import type { EventGalleryUploadItem, PendingGalleryPhotoChange } from '~/domain
 
 import 'photoswipe/style.css'
 
+import type PhotoSwipeLightbox from 'photoswipe/lightbox'
+
+import { useIntersectionObserver } from '@vueuse/core'
+
 import EventGalleryPhotoCard from '~/components/events/molecules/EventGalleryPhotoCard.vue'
 import EventGalleryUploadStatus from '~/components/events/molecules/EventGalleryUploadStatus.vue'
 
@@ -15,18 +19,27 @@ interface EventGalleryFilterOption {
 
 const props = withDefaults(defineProps<{
   description?: string
+  /** The photos of the list on screen, as far as they are loaded. */
   photos: EventPhotoRecord[]
-  /** Photos that participants added. Listed after `photos`, under "Photos from participants". */
-  participantPhotos?: EventPhotoRecord[]
+  /** How many photos the whole gallery holds. Without a value, the number of `photos`. */
   totalPhotoCount?: number | null
+  /** One filter button for every list of the gallery. `activeFilter` names the list on screen. */
   filterOptions?: ReadonlyArray<EventGalleryFilterOption>
+  /** The viewer manages the gallery: every photo gets its controls. */
   canManage?: boolean
-  /** The viewer adds photos as a participant. Shows the upload action of the participant section. */
-  canAddParticipantPhotos?: boolean
+  /** The viewer can add photos: the people who manage the gallery, and a participant who may add some. */
+  canAddPhotos?: boolean
+  /** One line above the photos about the list on screen. */
+  listNote?: string
+  /** True when the list on screen holds more photos than `photos`. The panel then asks for more near the end of the list. */
+  hasMorePhotos?: boolean
+  isLoadingMorePhotos?: boolean
   showCurationBadges?: boolean
   showUploader?: boolean
   isLoading?: boolean
   loadErrorMessage?: string
+  /** Reads the gallery again. With it, the message about a failed read offers Retry. */
+  retryLoad?: () => void
   mutationErrorMessage?: string
   isUploading?: boolean
   uploadingItems?: EventGalleryUploadItem[]
@@ -38,15 +51,18 @@ const props = withDefaults(defineProps<{
   emptyFilteredStateDescription?: string
 }>(), {
   description: '',
-  participantPhotos: () => [],
   totalPhotoCount: null,
   filterOptions: () => [],
   canManage: false,
-  canAddParticipantPhotos: false,
+  canAddPhotos: false,
+  listNote: '',
+  hasMorePhotos: false,
+  isLoadingMorePhotos: false,
   showCurationBadges: false,
   showUploader: false,
   isLoading: false,
   loadErrorMessage: '',
+  retryLoad: undefined,
   mutationErrorMessage: '',
   isUploading: false,
   uploadingItems: () => [],
@@ -59,6 +75,7 @@ const props = withDefaults(defineProps<{
 })
 
 const emit = defineEmits<{
+  loadMorePhotos: []
   uploadPhotos: [files: File[]]
   deletePhoto: [photo: EventPhotoRecord]
   togglePublicVisibility: [payload: { photo: EventPhotoRecord, value: boolean }]
@@ -74,50 +91,51 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const galleryElement = ref<HTMLElement | null>(null)
 const dragDepth = ref(0)
 const isDragTargetActive = ref(false)
-// Everything the panel lists: the photos of the event team first, then the participant photos.
-const listedPhotos = computed(() => [...props.photos, ...props.participantPhotos])
-// The panel shows its photos in up to two groups. The participant group also appears without
-// photos for a participant who can add some, because it holds their upload action.
-const photoGroups = computed(() => {
-  const groups: Array<{ id: 'event-team' | 'participants', photos: EventPhotoRecord[] }> = []
-
-  if (props.photos.length > 0) {
-    groups.push({ id: 'event-team', photos: props.photos })
-  }
-
-  if (props.participantPhotos.length > 0 || props.canAddParticipantPhotos) {
-    groups.push({ id: 'participants', photos: props.participantPhotos })
-  }
-
-  return groups
-})
 // The people who manage the gallery and participants who add photos use the same upload control.
-const canUpload = computed(() => props.canManage || props.canAddParticipantPhotos)
+const canUpload = computed(() => props.canAddPhotos)
 const photoCountLabel = computed(() => {
-  const totalPhotoCount = props.totalPhotoCount
-  const listedPhotoCount = listedPhotos.value.length
+  const photoCount = props.totalPhotoCount ?? props.photos.length
 
-  if (typeof totalPhotoCount === 'number' && totalPhotoCount > listedPhotoCount) {
-    return `${listedPhotoCount}/${totalPhotoCount} photos`
-  }
-
-  return `${listedPhotoCount} ${listedPhotoCount === 1 ? 'photo' : 'photos'}`
+  return `${photoCount} ${photoCount === 1 ? 'photo' : 'photos'}`
 })
 const showPhotos = computed(() => !props.loadErrorMessage && !props.isLoading)
-const showFilterControls = computed(() => props.filterOptions.length > 1)
+const showFilterControls = computed(() => props.filterOptions.length > 0)
+// The list on screen is empty, but the gallery holds photos in another list.
 const hasFilteredEmptyState = computed(() =>
   typeof props.totalPhotoCount === 'number'
   && props.totalPhotoCount > 0
-  && listedPhotos.value.length === 0
+  && props.photos.length === 0
 )
 const resolvedEmptyStateTitle = computed(() => hasFilteredEmptyState.value ? props.emptyFilteredStateTitle : props.emptyStateTitle)
 const resolvedEmptyStateDescription = computed(() => hasFilteredEmptyState.value ? props.emptyFilteredStateDescription : props.emptyStateDescription)
 const canUseEmptyUploadTarget = computed(() => props.canManage && !hasFilteredEmptyState.value)
-// A gallery without photos has one empty state. For a participant who can add photos it is the
-// invitation in the participant section, next to their upload action.
-const invitesFirstParticipantPhoto = computed(() =>
-  props.canAddParticipantPhotos && listedPhotos.value.length === 0 && !hasFilteredEmptyState.value
-)
+
+/**
+ * Asks for the next photos of the list on screen, as long as the list has more and no answer is on
+ * the way. After a failed read it stops asking, so a failing server is not asked again and again.
+ * Retry starts it again.
+ */
+function askForMorePhotos() {
+  if (props.hasMorePhotos && !props.isLoadingMorePhotos && !props.loadErrorMessage) {
+    emit('loadMorePhotos')
+  }
+}
+
+// The list loads its next photos by itself. `loadMoreMarker` covers the last part of the list:
+// while it is on screen, the person is near the end, and the panel asks for more photos.
+const loadMoreMarker = useTemplateRef<HTMLElement>('loadMoreMarker')
+const isNearEndOfList = shallowRef(false)
+
+useIntersectionObserver(loadMoreMarker, ([entry]) => {
+  isNearEndOfList.value = entry?.isIntersecting ?? false
+})
+
+watchEffect(() => {
+  if (isNearEndOfList.value) {
+    askForMorePhotos()
+  }
+})
+
 function openFilePicker() {
   if (!canUpload.value || props.isUploading) {
     return
@@ -207,6 +225,9 @@ function onDropTargetDrop(event: DragEvent) {
   }
 }
 
+// The photo viewer (PhotoSwipe) of the photo grid. It exists as long as the grid is on the page.
+let photoViewer: PhotoSwipeLightbox | undefined
+
 // PhotoSwipe listens for clicks on the gallery, including photos added after it mounts.
 watch(galleryElement, async (gallery, _previous, onCleanup) => {
   if (!gallery) return
@@ -218,10 +239,39 @@ watch(galleryElement, async (gallery, _previous, onCleanup) => {
     gallery,
     children: 'a[data-photoswipe-photo]',
     showHideAnimationType: 'zoom',
+    // The viewer stops at the first and at the last photo. Going round would lead from the first
+    // photo to the last loaded one, which is not the last photo of a list that has more.
+    loop: false,
     pswpModule: () => import('photoswipe')
   })
+  // The open viewer steps through the photos on the page. From the third last of them on it asks
+  // for the next photos of the list, so the person can step on without closing the viewer.
+  lightbox.on('change', () => {
+    const openPhotoIndex = lightbox.pswp?.currIndex ?? 0
+
+    if (openPhotoIndex >= props.photos.length - 3) {
+      askForMorePhotos()
+    }
+  })
   lightbox.init()
-  onCleanup(() => lightbox.destroy())
+  photoViewer = lightbox
+  onCleanup(() => {
+    photoViewer = undefined
+    lightbox.destroy()
+  })
+}, { flush: 'post' })
+
+// The open viewer read the photo links of the page when it opened. After more photos arrived it
+// reads the links again. The slide after the former last photo was empty: it gets the first new
+// photo, and the viewer shows its new photo count and its arrow to the next photo.
+watch(() => props.photos.length, (_photoCount, formerPhotoCount) => {
+  const openViewer = photoViewer?.pswp
+  const photoLinks = openViewer?.options.dataSource
+
+  if (!openViewer || !photoLinks || Array.isArray(photoLinks)) return
+
+  photoLinks.items = undefined
+  openViewer.refreshSlideContent(formerPhotoCount)
 }, { flush: 'post' })
 </script>
 
@@ -262,7 +312,7 @@ watch(galleryElement, async (gallery, _previous, onCleanup) => {
         >
 
         <div
-          v-if="canManage"
+          v-if="canUpload"
           class="flex shrink-0 flex-wrap items-center gap-3"
         >
           <AppButton
@@ -295,6 +345,7 @@ watch(galleryElement, async (gallery, _previous, onCleanup) => {
         variant="soft"
         title="Unable to load the gallery"
         :description="loadErrorMessage"
+        :retry="retryLoad"
       />
 
       <div
@@ -327,7 +378,7 @@ watch(galleryElement, async (gallery, _previous, onCleanup) => {
 
       <template v-else-if="showPhotos">
         <div
-          v-if="listedPhotos.length === 0 && !invitesFirstParticipantPhoto"
+          v-if="photos.length === 0"
           class="rounded-2xl border border-dashed px-6 py-10 text-center transition-colors dark:border-white/[0.08]"
           :class="canUseEmptyUploadTarget
             ? [
@@ -373,82 +424,60 @@ watch(galleryElement, async (gallery, _previous, onCleanup) => {
         />
 
         <div
-          v-if="photoGroups.length > 0"
+          v-if="photos.length > 0"
           class="relative"
           @dragenter="onDropTargetDragEnter"
           @dragover="onDropTargetDragOver"
           @dragleave="onDropTargetDragLeave"
           @drop="onDropTargetDrop"
         >
-          <!-- The lightbox opens every photo link inside this element, across both groups. -->
+          <!-- The lightbox opens every photo link inside this element. -->
           <div
             ref="galleryElement"
-            class="space-y-8"
+            class="space-y-4"
           >
-            <section
-              v-for="group in photoGroups"
-              :key="group.id"
-              class="space-y-4"
-              :data-testid="`event-gallery-group-${group.id}`"
+            <p
+              v-if="listNote"
+              class="text-sm text-muted"
             >
-              <div
-                v-if="group.id === 'participants'"
-                class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
-              >
-                <div class="space-y-1">
-                  <h3 class="text-base font-semibold text-highlighted">
-                    Photos from participants
-                  </h3>
-                  <p
-                    v-if="canAddParticipantPhotos"
-                    class="text-sm text-muted"
-                  >
-                    Other participants and the event team can see your photos.
-                  </p>
-                </div>
+              {{ listNote }}
+            </p>
 
-                <AppButton
-                  v-if="canAddParticipantPhotos"
-                  color="primary"
-                  icon="i-lucide-upload"
-                  class="shrink-0"
-                  :loading="isUploading"
-                  @click="openFilePicker"
-                >
-                  {{ addButtonLabel }}
-                </AppButton>
-              </div>
+            <!-- `items-start`: a card is as tall as its own photo, also next to a taller one. -->
+            <div class="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              <EventGalleryPhotoCard
+                v-for="photo in photos"
+                :key="photo.id"
+                :photo="photo"
+                :show-uploader="showUploader"
+                :show-curation-badges="showCurationBadges"
+                :can-manage="canManage"
+                :has-pending-mutation="!!pendingChange"
+                :is-deleting="pendingChange?.photoId === photo.id && pendingChange.action === 'delete'"
+                :is-toggling-hidden="pendingChange?.photoId === photo.id && pendingChange.action === 'hidden'"
+                @delete="emit('deletePhoto', photo)"
+                @toggle-public-visibility="emit('togglePublicVisibility', { photo, value: $event })"
+                @toggle-highlight="emit('toggleHighlight', { photo, value: $event })"
+                @toggle-hidden="emit('toggleHidden', { photo, value: $event })"
+              />
+            </div>
 
-              <p
-                v-if="invitesFirstParticipantPhoto"
-                class="text-sm text-muted"
-              >
-                No photos yet. Add the first one.
-              </p>
-
-              <!-- `items-start`: a card is as tall as its own photo, also next to a taller one. -->
-              <div
-                v-if="group.photos.length > 0"
-                class="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-3"
-              >
-                <EventGalleryPhotoCard
-                  v-for="photo in group.photos"
-                  :key="photo.id"
-                  :photo="photo"
-                  :show-uploader="showUploader"
-                  :show-curation-badges="showCurationBadges"
-                  :can-manage="canManage"
-                  :has-pending-mutation="!!pendingChange"
-                  :is-deleting="pendingChange?.photoId === photo.id && pendingChange.action === 'delete'"
-                  :is-toggling-hidden="pendingChange?.photoId === photo.id && pendingChange.action === 'hidden'"
-                  @delete="emit('deletePhoto', photo)"
-                  @toggle-public-visibility="emit('togglePublicVisibility', { photo, value: $event })"
-                  @toggle-highlight="emit('toggleHighlight', { photo, value: $event })"
-                  @toggle-hidden="emit('toggleHidden', { photo, value: $event })"
-                />
-              </div>
-            </section>
+            <p
+              v-if="isLoadingMorePhotos"
+              class="text-center text-sm text-muted"
+              role="status"
+            >
+              Loading more photos
+            </p>
           </div>
+
+          <!-- Covers the last 1500 px of the list, so the next photos are asked for before the person reaches the end. -->
+          <div
+            v-if="hasMorePhotos"
+            ref="loadMoreMarker"
+            class="pointer-events-none absolute inset-x-0 bottom-0 h-[1500px]"
+            aria-hidden="true"
+          />
 
           <div
             v-if="canUpload && isDragTargetActive"

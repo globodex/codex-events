@@ -104,8 +104,11 @@ describe('account event gallery page reads', () => {
     }
 
     expect(response.status).toBe(200)
+    // The gallery has no photo and this participant cannot add one, so it offers them no list.
     expect(accountEventGalleryPageSchema.parse(body.data.page)).toEqual({
+      view: null,
       photos: [],
+      viewCounts: { 'event-team': 0, 'highlighted': 0, 'not-highlighted': 0, 'public': 0, 'participants': 0 },
       canAddParticipantPhotos: false,
       mustFinishCheckInFlowToAddPhotos: false
     })

@@ -26,6 +26,39 @@ export type EventPhotoListCounts = Record<EventPhotoListView, number>
 /** How many photos one page of a gallery list holds, unless the request asks for another size. */
 export const eventPhotoPageSize = 60
 
+/**
+ * The named lists that the gallery offers one viewer, in the order of their filter buttons.
+ * The first one is the list that the gallery opens with. This is the only owner of that rule.
+ *
+ * The people who manage the gallery get every list of the event team as soon as it has a photo.
+ * Everyone else gets the highlights when there are some, and then all photos of the event team.
+ * The photos from participants are offered when there are some, and to a person who can add one.
+ */
+export function offeredEventPhotoListViews(
+  counts: EventPhotoListCounts,
+  viewer: { managesGallery: boolean, canAddParticipantPhotos: boolean }
+) {
+  const views: EventPhotoListView[] = []
+
+  if (viewer.managesGallery && counts['event-team'] > 0) {
+    views.push('event-team', 'highlighted', 'not-highlighted', 'public')
+  }
+
+  if (!viewer.managesGallery && counts.highlighted > 0) {
+    views.push('highlighted')
+  }
+
+  if (!viewer.managesGallery && counts['event-team'] > 0) {
+    views.push('event-team')
+  }
+
+  if (counts.participants > 0 || viewer.canAddParticipantPhotos) {
+    views.push('participants')
+  }
+
+  return views
+}
+
 export interface EventPhotoRecord {
   id: string
   eventId: string

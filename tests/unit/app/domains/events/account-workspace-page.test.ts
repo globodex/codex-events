@@ -94,6 +94,31 @@ describe('account-event page contract boundary', () => {
     })).toBe('/api/account/events/fixture-event/teams')
   })
 
+  test('makes the photo list and its length part of the typed gallery request', () => {
+    expect(buildAccountEventPagePath('fixture-event', 'gallery', {
+      galleryView: 'participants',
+      galleryRows: 120
+    })).toBe('/api/account/events/fixture-event/gallery?galleryView=participants&galleryRows=120')
+    expect(buildAccountEventPageCacheKey('fixture-event', 'gallery', {
+      galleryView: 'highlighted'
+    })).not.toBe(buildAccountEventPageCacheKey('fixture-event', 'gallery', {
+      galleryView: 'event-team'
+    }))
+    expect(buildAccountEventPageCacheKey('fixture-event', 'gallery', {
+      galleryRows: 120
+    })).not.toBe(buildAccountEventPageCacheKey('fixture-event', 'gallery', {
+      galleryRows: 180
+    }))
+    // The first step is what the page holds without a value.
+    expect(buildAccountEventPagePath('fixture-event', 'gallery', {
+      galleryRows: 60
+    })).toBe('/api/account/events/fixture-event/gallery')
+    expect(buildAccountEventPagePath('fixture-event', 'teams', {
+      galleryView: 'participants',
+      galleryRows: 120
+    })).toBe('/api/account/events/fixture-event/teams')
+  })
+
   test('makes direct-link shell state part of the selected page path and cache key', () => {
     expect(buildAccountEventPagePath('fixture-event', 'operations', {
       includeEventShell: true

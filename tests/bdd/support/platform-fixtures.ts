@@ -95,6 +95,9 @@ const fixtureChallengesDecks = [{
 const fixtureStaffChallengeEventId = 'event_e2e_staff_challenge_fixture'
 const fixtureParticipantPhotosEventId = 'event_e2e_participant_photos_fixture'
 const fixtureParticipantPhotosBuilderEventId = 'event_e2e_participant_photos_builder_fixture'
+const fixtureGalleryPagesEventId = 'event_e2e_gallery_pages_fixture'
+// One photo more than one page of the gallery holds (`eventPhotoPageSize` is 60).
+const fixtureGalleryPagesPhotoCount = 61
 const fixtureParticipantTeamCreateEventId = 'event_e2e_participant_team_create_fixture'
 const fixtureParticipantTeamJoinEventId = 'event_e2e_participant_team_join_fixture'
 const fixtureParticipantTeamSoloEventId = 'event_e2e_participant_team_solo_fixture'
@@ -1524,6 +1527,28 @@ function buildFixtureSql(personas: StablePersona[]) {
       id, event_id, user_id, status, submitted_at, checked_in_at, check_in_source, created_at, updated_at
     ) values
       ('application_participant_photos_fixture_regular_user', ${sqlLiteral(fixtureParticipantPhotosEventId)}, ${sqlLiteral(regularUserId)}, 'approved', ${sqlLiteral(fixtureTimestamp)}, ${sqlLiteral(fixtureTimestamp)}, 'staff', ${sqlLiteral(fixtureTimestamp)}, ${sqlLiteral(fixtureTimestamp)})`,
+    // A Build event whose gallery is one photo longer than one page. The judge persona is its
+    // event staff. The photos are rows only: they have no files, so a scenario that shows them
+    // answers the picture requests itself.
+    `insert into events (
+      id, event_type, name, slug, description, city, country, address,
+      registration_opens_at, registration_closes_at, state, max_team_members,
+      agenda_items_json, created_by_user_id, created_at, updated_at
+    ) values
+      (${sqlLiteral(fixtureGalleryPagesEventId)}, 'build', 'Gallery Pages Fixture Build', 'gallery-pages-fixture-event', 'Build fixture for a gallery that is longer than one page.', 'Vienna', 'Austria', 'Fixture Venue', '2020-01-01T00:00:00.000Z', '2030-01-01T00:00:00.000Z', 'registration_open', 1, '[]', ${sqlLiteral(eventAdminId)}, '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')`,
+    `insert into event_role_assignments (
+      id, event_id, user_id, role, is_in_judge_pool, is_staff, created_at
+    ) values
+      ('role_staff_gallery_pages_fixture', ${sqlLiteral(fixtureGalleryPagesEventId)}, ${sqlLiteral(judgeId)}, 'staff', 0, 1, ${sqlLiteral(fixtureTimestamp)})`,
+    `insert into event_photos (
+      id, event_id, uploaded_by_user_id, object_key, image_revision, file_name,
+      content_type, width, height, variants_stored_at, created_at
+    ) values
+      ${Array.from({ length: fixtureGalleryPagesPhotoCount }, (_, index) => {
+        const number = String(index + 1).padStart(2, '0')
+
+        return `('photo_gallery_pages_${number}', ${sqlLiteral(fixtureGalleryPagesEventId)}, ${sqlLiteral(judgeId)}, 'events/${fixtureGalleryPagesEventId}/photos/photo_gallery_pages_${number}/fixture', 1, 'page-photo-${number}.jpg', 'image/jpeg', 1500, 1000, ${sqlLiteral(fixtureTimestamp)}, '2020-01-01T00:${number}:00.000Z')`
+      }).join(',\n      ')}`,
     // A Build event for the staff assignment scenario, with the fixture challenges. The event
     // admin persona manages it, the judge persona is its staff, and the regular user is a
     // confirmed participant. The old created_at keeps it at the end of the public event list.

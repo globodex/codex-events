@@ -28,6 +28,7 @@ import {
 } from './account-event-page-context'
 import { loadAccountEventPageShell } from './account-event-page-shell'
 import type { AccountEventPageShell } from '#shared/domains/events/account-event-page-shell'
+import { eventPhotoListViewValues, eventPhotoPageSize } from '#shared/domains/events/photos'
 
 export {
   accountEventPageNames,
@@ -45,6 +46,9 @@ export const accountEventPageQuerySchema = z.object({
   selectedTeamSlug: z.string().trim().toLowerCase().min(1).max(120).optional(),
   participantSearch: z.string().trim().min(1).max(participantSearchMaxLength).optional(),
   participantRows: z.coerce.number().int().min(participantListStep).max(participantListMaxRows).optional(),
+  galleryView: z.enum(eventPhotoListViewValues).optional(),
+  // No upper limit: the gallery can never hold more photos than the event has.
+  galleryRows: z.coerce.number().int().min(eventPhotoPageSize).optional(),
   includeEventShell: z.union([z.boolean(), z.stringbool({ truthy: ['true'], falsy: ['false'] })]).optional()
 }).passthrough()
 

@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { devices, expect } from '@playwright/test'
 import { createBdd } from 'playwright-bdd'
@@ -28,24 +28,34 @@ function photoFile(fileName: string) {
   return { name: fileName, mimeType: 'image/png', buffer: Buffer.concat([png, Buffer.from(fileName)]) }
 }
 
-/** The gallery section with the photos that participants added. */
-function participantPhotoSection(page: Page) {
-  return page.getByTestId('event-gallery-group-participants')
+/** The Gallery tab of the event page. */
+function gallery(page: Page) {
+  return page.getByRole('tabpanel', { name: 'Gallery' })
 }
 
-/** Every photo in that section. The gallery of the fixture event starts without photos. */
-function participantPhotos(page: Page) {
-  return participantPhotoSection(page).locator('article')
+/** The filter button of one photo list of the gallery, for example "From participants". Its name ends with the size of the list. */
+function photoListButton(page: Page, listName: string) {
+  return gallery(page).getByRole('button', { name: new RegExp(`^${listName} \\d+$`) })
 }
 
-/** One photo in that section, found by its file name. Only the people who manage the gallery see file names. */
-function participantPhoto(page: Page, fileName: string) {
-  return participantPhotos(page).filter({ hasText: fileName })
+/** Every photo of the list on screen. The gallery of the fixture event starts without photos. */
+function listedPhotos(page: Page) {
+  return gallery(page).locator('article')
 }
 
-/** One photo of the event team, found by its file name. Only the people who manage the gallery see file names. */
+/** One photo of the list on screen, found by its file name. Only the people who manage the gallery see file names. */
+function listedPhoto(page: Page, fileName: string) {
+  return listedPhotos(page).filter({ hasText: fileName })
+}
+
+/** The link on a listed photo that opens it in the photo viewer. */
+function photoLink(photo: Locator) {
+  return photo.getByRole('link', { name: 'Open photo' })
+}
+
+/** One photo of the event team, found by its file name. The gallery opens with the photos of the event team for the people who manage it. */
 function eventTeamPhoto(page: Page, fileName: string) {
-  return page.getByTestId('event-gallery-group-event-team').locator('article').filter({ hasText: fileName })
+  return listedPhoto(page, fileName)
 }
 
 /**
@@ -86,24 +96,25 @@ When('I add the photo {string} to the gallery', async ({ page }, fileName: strin
 
   const [fileChooser] = await Promise.all([
     page.waitForEvent('filechooser'),
-    participantPhotoSection(page).getByRole('button', { name: 'Add photos' }).click()
+    gallery(page).getByRole('button', { name: 'Add photos' }).click()
   ])
 
   await fileChooser.setFiles(photoFile(fileName))
 })
 
-Then('I should see my photo under {string}', async ({ page }, sectionTitle: string) => {
-  await expect(participantPhotoSection(page).getByRole('heading', { name: sectionTitle })).toBeVisible()
-  // A participant sees no file name, so the one photo of the section is the photo they just added.
-  await expect(participantPhotos(page).getByRole('img')).toHaveCount(1)
+Then('I should see my photo in the list {string}', async ({ page }, listName: string) => {
+  await expect(photoListButton(page, listName)).toHaveAttribute('aria-pressed', 'true')
+  // A participant sees no file name, so the one photo of the list is the photo they just added.
+  await expect(listedPhotos(page).getByRole('img')).toHaveCount(1)
 })
 
 // This step signs the browser in as event staff.
 When('event staff hide the photo {string} in the gallery of {string}', async ({ page }, fileName: string, eventSlug: string) => {
   await signInAs(eventStaffPersona, page)
   await page.goto(`/account/events/${eventSlug}?tab=gallery`)
+  await photoListButton(page, 'From participants').click()
 
-  const photo = participantPhoto(page, fileName)
+  const photo = listedPhoto(page, fileName)
 
   // Event staff see who added a participant photo.
   await expect(photo.getByText('Added by')).toBeVisible()
@@ -116,9 +127,11 @@ Then('the gallery of {string} should show no participant photos to {string}', as
   await signInAs(parsePersonaKey(personaKey), page)
   await page.goto(`/account/events/${eventSlug}?tab=gallery`)
 
-  // The upload action shows that the gallery has its data, so a missing photo is really missing.
-  await expect(participantPhotoSection(page).getByRole('button', { name: 'Add photos' })).toBeVisible()
-  await expect(participantPhotos(page)).toHaveCount(0)
+  // The list from participants is offered to this person because they can add photos. It is empty.
+  await photoListButton(page, 'From participants').click()
+  await expect(photoListButton(page, 'From participants')).toHaveAttribute('aria-pressed', 'true')
+  await expect(gallery(page).getByRole('button', { name: 'Add photos' })).toBeVisible()
+  await expect(listedPhotos(page)).toHaveCount(0)
 })
 
 When('I let participants add photos to the gallery', async ({ page }) => {
@@ -242,4 +255,50 @@ Then('the browser may keep the picture of the photo {string} for one day, and Cl
     browser: 'private, max-age=86400, immutable',
     cloudflare: 'private, no-store'
   })
+})
+
+// The photos of this fixture event have no files, so the step answers every picture request itself.
+// This step signs the browser in as event staff.
+Given('I open the gallery of {string} as event staff', async ({ page }, eventSlug: string) => {
+  await page.route(/\/photos\/[^/]+\/image\?variant=/, route =>
+    route.fulfill({ status: 200, contentType: 'image/png', body: png })
+  )
+  await signInAs(eventStaffPersona, page)
+  await page.goto(`/account/events/${eventSlug}?tab=gallery`)
+})
+
+// The filter button of the list shows the size of the whole list. The page holds its first photos.
+Then('the gallery should list {int} of its {int} photos', async ({ page }, listedCount: number, listSize: number) => {
+  await expect(gallery(page).getByRole('button', { name: `All ${listSize}`, exact: true })).toBeVisible()
+  await expect(listedPhotos(page)).toHaveCount(listedCount)
+})
+
+When('I go to the end of the photo list', async ({ page }) => {
+  await listedPhotos(page).last().scrollIntoViewIfNeeded()
+})
+
+Then('the gallery should list all {int} photos', async ({ page }, listSize: number) => {
+  await expect(listedPhotos(page)).toHaveCount(listSize)
+})
+
+// A click of the test would first scroll the photo into view, and the page would then load the next
+// photos by itself. The step sends the click without scrolling, so only the photo viewer can ask
+// for them.
+When('I open the last listed photo in the photo viewer', async ({ page }) => {
+  await photoLink(listedPhotos(page).last()).dispatchEvent('click')
+  await expect(page.locator('.pswp__counter')).toBeVisible()
+})
+
+// The arrow is switched off at the last loaded photo. The click waits until the next photos have arrived.
+When('I go to the next photo in the photo viewer', async ({ page }) => {
+  await page.locator('.pswp__button--arrow--next').click()
+})
+
+Then('the photo viewer should show the last photo of the list as photo {int} of {int}', async ({ page }, photoNumber: number, listSize: number) => {
+  const lastPhotoAddress = await photoLink(listedPhotos(page).last()).evaluate((link: HTMLAnchorElement) => link.href)
+  // The photo viewer marks the slide of the open photo with `aria-hidden="false"`.
+  const openPicture = page.locator('.pswp__item[aria-hidden="false"] img:not(.pswp__img--placeholder)')
+
+  await expect(page.locator('.pswp__counter')).toHaveText(`${photoNumber} / ${listSize}`)
+  await expect(openPicture).toHaveJSProperty('src', lastPhotoAddress)
 })

@@ -1,3 +1,5 @@
+import { eventPhotoPageSize, type EventPhotoListView } from './photos'
+
 export const accountEventPageNames = [
   'entry',
   'prizes',
@@ -29,6 +31,13 @@ export interface AccountEventPageQuery {
    * lists `participantListStep` registrations. "Load more" raises the value by one step.
    */
   participantRows?: number | null
+  /** The named list that the `gallery` page shows. Without a value the gallery opens its first list. */
+  galleryView?: EventPhotoListView | null
+  /**
+   * How many of the oldest photos of that list the `gallery` page holds. Without a value the page
+   * holds `eventPhotoPageSize` photos. The page raises the value by one step near the end of the list.
+   */
+  galleryRows?: number | null
   includeEventShell?: boolean
 }
 
@@ -69,6 +78,7 @@ export function normalizeAccountEventPageQuery(
   const selectedTeamSlug = query?.selectedTeamSlug?.trim().toLowerCase()
   const participantSearch = query?.participantSearch?.trim()
   const participantRows = query?.participantRows ?? participantListStep
+  const galleryRows = query?.galleryRows ?? eventPhotoPageSize
   const includeEventShell = query?.includeEventShell === true
 
   return {
@@ -76,6 +86,9 @@ export function normalizeAccountEventPageQuery(
     ...(participantSearch ? { participantSearch } : {}),
     // The first step is what the page lists without a value, so it is left out.
     ...(participantRows > participantListStep ? { participantRows } : {}),
+    ...(query?.galleryView ? { galleryView: query.galleryView } : {}),
+    // The same holds for the first step of the gallery.
+    ...(galleryRows > eventPhotoPageSize ? { galleryRows } : {}),
     ...(includeEventShell ? { includeEventShell: true } : {})
   }
 }
@@ -101,6 +114,14 @@ export function buildAccountEventPagePath(
     searchParams.set('participantRows', String(normalizedQuery.participantRows))
   }
 
+  if (page === 'gallery' && normalizedQuery.galleryView) {
+    searchParams.set('galleryView', normalizedQuery.galleryView)
+  }
+
+  if (page === 'gallery' && normalizedQuery.galleryRows) {
+    searchParams.set('galleryRows', String(normalizedQuery.galleryRows))
+  }
+
   if (normalizedQuery.includeEventShell) {
     searchParams.set('includeEventShell', 'true')
   }
@@ -124,8 +145,14 @@ export function buildAccountEventPageCacheKey(
   const participantRowsKey = page === 'participants' && normalizedQuery.participantRows
     ? `:participantRows=${normalizedQuery.participantRows}`
     : ''
+  const galleryViewKey = page === 'gallery' && normalizedQuery.galleryView
+    ? `:galleryView=${normalizedQuery.galleryView}`
+    : ''
+  const galleryRowsKey = page === 'gallery' && normalizedQuery.galleryRows
+    ? `:galleryRows=${normalizedQuery.galleryRows}`
+    : ''
   const eventShellKey = normalizedQuery.includeEventShell ? ':includeEventShell' : ''
-  const queryKey = `${selectedTeamKey}${participantSearchKey}${participantRowsKey}${eventShellKey}`
+  const queryKey = `${selectedTeamKey}${participantSearchKey}${participantRowsKey}${galleryViewKey}${galleryRowsKey}${eventShellKey}`
 
   return `account-event-page:${slug}:${page}${queryKey}`
 }

@@ -230,6 +230,17 @@ describe('TASK-451 participant photos', () => {
     })
   }
 
+  /** Three photos of the event team (one highlighted, one public) and two participant photos (one hidden). */
+  async function addMixedPhotos(context: Context) {
+    const ofEventTeam = { isParticipantUpload: false, uploadedByUserId: 'staff' }
+
+    await addPhoto(context, { id: 'team_1', ...ofEventTeam, isHighlighted: true })
+    await addPhoto(context, { id: 'team_2', ...ofEventTeam, isPubliclyVisible: true })
+    await addPhoto(context, { id: 'team_3', ...ofEventTeam })
+    await addPhoto(context, { id: 'participant_1' })
+    await addPhoto(context, { id: 'participant_2', isHidden: true })
+  }
+
   function readStoredPhotos(context: Context) {
     return context.harness.database.select().from(eventPhotos)
   }
@@ -300,9 +311,9 @@ describe('TASK-451 participant photos', () => {
   }
 
   /** Reads the gallery page of `event_1` as the given user. */
-  async function readGalleryPage(context: Context, userId: string) {
+  async function readGalleryPage(context: Context, userId: string, query = '') {
     signIn(userId)
-    const response = await context.harness.request('/api/account/events/build-day/gallery')
+    const response = await context.harness.request(`/api/account/events/build-day/gallery${query}`)
     const body = await response.json() as { data: { page: unknown } }
 
     expect(response.status).toBe(200)
@@ -752,17 +763,6 @@ describe('TASK-451 participant photos', () => {
       return { ids: page.data.map(photo => photo.id), meta: page.meta }
     }
 
-    /** Three photos of the event team (one highlighted, one public) and two participant photos (one hidden). */
-    async function addMixedPhotos(context: Context) {
-      const ofEventTeam = { isParticipantUpload: false, uploadedByUserId: 'staff' }
-
-      await addPhoto(context, { id: 'team_1', ...ofEventTeam, isHighlighted: true })
-      await addPhoto(context, { id: 'team_2', ...ofEventTeam, isPubliclyVisible: true })
-      await addPhoto(context, { id: 'team_3', ...ofEventTeam })
-      await addPhoto(context, { id: 'participant_1' })
-      await addPhoto(context, { id: 'participant_2', isHidden: true })
-    }
-
     test('gives one page at a time and the size of the whole list', async () => {
       const context = await createContext()
       await addMixedPhotos(context)
@@ -926,11 +926,71 @@ describe('TASK-451 participant photos', () => {
       const context = await createContext()
       await addApplication(context, checkedIn)
 
+      // The gallery is empty, and the list from participants is where the photos of this person go.
       expect(await readGalleryPage(context, 'participant')).toEqual({
+        view: 'participants',
         photos: [],
+        viewCounts: { 'event-team': 0, 'highlighted': 0, 'not-highlighted': 0, 'public': 0, 'participants': 0 },
         canAddParticipantPhotos: true,
         mustFinishCheckInFlowToAddPhotos: false
       })
+    })
+
+    test('opens with the highlights for a participant, and with all photos of the event team when there are none', async () => {
+      const context = await createContext()
+      await addApplication(context, checkedIn)
+      await addMixedPhotos(context)
+
+      const withHighlights = await readGalleryPage(context, 'participant')
+      expect(withHighlights.view).toBe('highlighted')
+      expect(withHighlights.photos.map(photo => photo.id)).toEqual(['team_1'])
+
+      await context.harness.database.update(eventPhotos).set({ isHighlighted: false }).where(eq(eventPhotos.id, 'team_1'))
+
+      const withoutHighlights = await readGalleryPage(context, 'participant')
+      expect(withoutHighlights.view).toBe('event-team')
+      expect(withoutHighlights.photos.map(photo => photo.id)).toEqual(['team_1', 'team_2', 'team_3'])
+    })
+
+    test('opens with all photos of the event team for the people who manage the gallery, and counts every list', async () => {
+      const context = await createContext()
+      await addMixedPhotos(context)
+
+      expect(await readGalleryPage(context, 'staff')).toMatchObject({
+        view: 'event-team',
+        photos: [{ id: 'team_1' }, { id: 'team_2' }, { id: 'team_3' }],
+        viewCounts: { 'event-team': 3, 'highlighted': 1, 'not-highlighted': 2, 'public': 1, 'participants': 2 }
+      })
+    })
+
+    test('holds the asked list and as many of its photos as asked', async () => {
+      const context = await createContext()
+      for (let index = 1; index <= 61; index += 1) {
+        await addPhoto(context, { id: `photo_${String(index).padStart(2, '0')}`, isParticipantUpload: false, uploadedByUserId: 'staff' })
+      }
+      await addPhoto(context, { id: 'participant_photo' })
+
+      // Without a number of rows the page holds the first 60 photos of the list.
+      const firstRows = await readGalleryPage(context, 'staff')
+      expect(firstRows.photos).toHaveLength(60)
+      expect(firstRows.viewCounts['event-team']).toBe(61)
+
+      const moreRows = await readGalleryPage(context, 'staff', '?galleryRows=120')
+      expect(moreRows.photos.map(photo => photo.id).slice(-2)).toEqual(['photo_60', 'photo_61'])
+
+      const otherList = await readGalleryPage(context, 'staff', '?galleryView=participants')
+      expect(otherList.view).toBe('participants')
+      expect(otherList.photos.map(photo => photo.id)).toEqual(['participant_photo'])
+    })
+
+    test('falls back to the opening list when the gallery does not offer the asked list to the caller', async () => {
+      const context = await createContext()
+      await addApplication(context, checkedIn)
+      await addMixedPhotos(context)
+
+      // The list of photos that are not highlighted is for the people who manage the gallery.
+      expect((await readGalleryPage(context, 'participant', '?galleryView=not-highlighted')).view).toBe('highlighted')
+      expect((await readGalleryPage(context, 'staff', '?galleryView=not-highlighted')).view).toBe('not-highlighted')
     })
 
     test('tells a participant before check-in to finish the check-in flow before adding photos', async () => {
@@ -964,12 +1024,18 @@ describe('TASK-451 participant photos', () => {
       await addPhoto(context, { id: 'participant_photo', createdAt: '2026-11-28T11:00:00.000Z' })
       const staffUploader = { uploadedByUserId: 'staff', uploadedBy: { id: 'staff', displayName: 'staff' } }
 
+      const fromParticipants = '?galleryView=participants'
+
       expect((await readGalleryPage(context, 'other_participant')).photos).toEqual([
-        expect.objectContaining({ id: 'team_photo', isParticipantUpload: false, ...staffUploader }),
+        expect.objectContaining({ id: 'team_photo', isParticipantUpload: false, ...staffUploader })
+      ])
+      expect((await readGalleryPage(context, 'other_participant', fromParticipants)).photos).toEqual([
         expect.objectContaining({ id: 'participant_photo', isParticipantUpload: true, uploadedByUserId: null, uploadedBy: null })
       ])
       expect((await readGalleryPage(context, 'staff')).photos).toEqual([
-        expect.objectContaining({ id: 'team_photo', ...staffUploader }),
+        expect.objectContaining({ id: 'team_photo', ...staffUploader })
+      ])
+      expect((await readGalleryPage(context, 'staff', fromParticipants)).photos).toEqual([
         expect.objectContaining({
           id: 'participant_photo',
           uploadedByUserId: 'participant',
