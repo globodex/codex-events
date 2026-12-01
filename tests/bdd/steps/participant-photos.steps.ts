@@ -8,7 +8,7 @@ import { holdBrowserGet } from '../support/hold-browser-get.ts'
 import { parsePersonaKey } from '../support/personas.ts'
 import { signInAs } from '../support/session-state.ts'
 
-const { When, Then } = createBdd()
+const { Given, When, Then } = createBdd()
 
 // The fixtures make the judge persona event staff of the participant photos fixture event.
 const eventStaffPersona = 'judge'
@@ -32,6 +32,39 @@ function participantPhotos(page: Page) {
 /** One photo in that section, found by its file name. Only the people who manage the gallery see file names. */
 function participantPhoto(page: Page, fileName: string) {
   return participantPhotos(page).filter({ hasText: fileName })
+}
+
+/** One photo of the event team, found by its file name. Only the people who manage the gallery see file names. */
+function eventTeamPhoto(page: Page, fileName: string) {
+  return page.getByTestId('event-gallery-group-event-team').locator('article').filter({ hasText: fileName })
+}
+
+/**
+ * Makes the next requests for the preview of one photo fail, then opens the gallery again.
+ * After `times` failed requests the browser gets a picture again. Returns how many requests failed so far.
+ */
+async function failPreviewOfEventTeamPhoto(page: Page, fileName: string, times: number) {
+  const previewAddress = await eventTeamPhoto(page, fileName).getByRole('img').getAttribute('src')
+  let failedRequests = 0
+
+  await page.unrouteAll({ behavior: 'wait' })
+  await page.route(url => url.pathname + url.search === previewAddress, async (route) => {
+    if (failedRequests < times) {
+      failedRequests += 1
+      await route.fulfill({ status: 500 })
+      return
+    }
+
+    await route.fulfill({ status: 200, contentType: 'image/png', body: png })
+  })
+  await page.reload()
+
+  return () => failedRequests
+}
+
+/** The browser shows the one-pixel picture that `failPreviewOfEventTeamPhoto` answers with after the failures. */
+async function expectEventTeamPhotoLoaded(page: Page, fileName: string) {
+  await expect(eventTeamPhoto(page, fileName).getByRole('img')).toHaveJSProperty('naturalWidth', 1, { timeout: 15_000 })
 }
 
 /** Opens the extra "Photos" of the event builder and returns the checkbox that lets participants add photos. */
@@ -110,4 +143,52 @@ Then('a failed gallery request should show an error without an empty photo count
   await expect(gallery.getByText('Unable to load the gallery')).toBeVisible()
   await expect(gallery.getByText('0 photos', { exact: true })).toHaveCount(0)
   await expect(gallery.getByText('No gallery photos yet')).toHaveCount(0)
+})
+
+// This step signs the browser in as event staff. Their photo is a photo of the event team.
+Given('event staff add the photo {string} to the gallery of {string}', async ({ page }, fileName: string, eventSlug: string) => {
+  await signInAs(eventStaffPersona, page)
+  await page.goto(`/account/events/${eventSlug}?tab=gallery`)
+
+  const [fileChooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByRole('tabpanel', { name: 'Gallery' }).getByRole('button', { name: 'Add photos' }).click()
+  ])
+
+  await fileChooser.setFiles({ name: fileName, mimeType: 'image/png', buffer: png })
+  await expect(eventTeamPhoto(page, fileName)).toBeVisible()
+})
+
+// The gallery waits two to three seconds before it asks for a failed preview again.
+When('the preview of the photo {string} fails once', async ({ page }, fileName: string) => {
+  await failPreviewOfEventTeamPhoto(page, fileName, 1)
+})
+
+Then('the gallery should show the photo {string}', async ({ page }, fileName: string) => {
+  await expectEventTeamPhotoLoaded(page, fileName)
+})
+
+// The gallery asks for a failed preview three more times, with pauses of up to nine seconds.
+// The test does not wait for them: it moves the clock of the browser over each pause.
+When('the preview of the photo {string} fails until the gallery stops asking for it', async ({ page }, fileName: string) => {
+  const automaticTries = 3
+
+  await page.clock.install()
+  const failedRequests = await failPreviewOfEventTeamPhoto(page, fileName, 1 + automaticTries)
+  const picture = eventTeamPhoto(page, fileName).getByRole('img')
+
+  for (let failedTries = 1; failedTries <= automaticTries; failedTries++) {
+    // The gallery removes the picture while it pauses. Then the pause has started and can be skipped.
+    await expect.poll(failedRequests).toBe(failedTries)
+    await expect(picture).toHaveCount(0)
+    await page.clock.fastForward(10_000)
+  }
+})
+
+Then('I should be able to try the photo {string} again', async ({ page }, fileName: string) => {
+  const photo = eventTeamPhoto(page, fileName)
+
+  await expect(photo.getByText('Photo did not load')).toBeVisible()
+  await photo.getByRole('button', { name: 'Try again' }).click()
+  await expectEventTeamPhotoLoaded(page, fileName)
 })

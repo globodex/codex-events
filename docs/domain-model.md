@@ -275,6 +275,7 @@ Rules:
 - Public event gallery behavior does not depend on whether a photo is highlighted.
 - Photo delivery uses protected account-scoped routes for the private gallery and separate public routes for the public gallery subset. Each photo offers a download of the uploaded original, including its full resolution and embedded metadata, to anyone allowed to view it in that gallery.
 - Photo delivery uses an immutable private R2 object pointer and an independent image revision. Preview images are derived at read time through Cloudflare Images: public `preview` is capped at 720px and public `original` is a bounded 2400px full-display transform. The stored original is returned only for an explicit download, with the same photo access checks and no browser or CDN caching.
+- A gallery photo whose preview does not load is requested again by the page, up to three times, after pauses of about 2, 4, and 8 seconds. While the page waits, the photo shows its empty frame. A preview that still does not load shows "Photo did not load" with the action "Try again", which requests it again. The protected gallery and the public gallery behave the same.
 
 ### EventFeedback
 

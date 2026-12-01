@@ -15,6 +15,14 @@ Feature: Participant photos
     When I open the gallery while its photos are loading
     Then a failed gallery request should show an error without an empty photo count
 
+  @task-527
+  Scenario: A photo that did not load is requested again
+    Given event staff add the photo "team-table.png" to the gallery of "participant-photos-fixture-event"
+    When the preview of the photo "team-table.png" fails once
+    Then the gallery should show the photo "team-table.png"
+    When the preview of the photo "team-table.png" fails until the gallery stops asking for it
+    Then I should be able to try the photo "team-table.png" again
+
   Scenario: Organizer lets participants add photos in the event builder
     Given I open the event "participant-photos-builder-fixture-event" in the builder as its event admin
     When I let participants add photos to the gallery

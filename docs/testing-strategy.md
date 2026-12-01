@@ -396,8 +396,9 @@ state.
   event of the settings page. A unit test covers an event edit that sends
   the participant photo setting. Browser scenarios run on
   dedicated fixture events and cover a participant adding a photo from the
-  next step, event staff hiding it, and an organizer allowing participant
-  photos in the event builder.
+  next step, event staff hiding it, a photo whose preview fails and is
+  requested again, first by the gallery and then with Try again, and an
+  organizer allowing participant photos in the event builder.
 
 Structured operation coverage uses a fresh generated-schema module and an
 instrumented `z.fromJSONSchema` constructor. It verifies that module import
