@@ -96,8 +96,9 @@ const fixtureStaffChallengeEventId = 'event_e2e_staff_challenge_fixture'
 const fixtureParticipantPhotosEventId = 'event_e2e_participant_photos_fixture'
 const fixtureParticipantPhotosBuilderEventId = 'event_e2e_participant_photos_builder_fixture'
 const fixtureGalleryPagesEventId = 'event_e2e_gallery_pages_fixture'
-// One photo more than one page of the gallery holds (`eventPhotoPageSize` is 60).
-const fixtureGalleryPagesPhotoCount = 61
+// More photos than two steps of the gallery hold (`eventPhotoPageSize` is 60), so a scenario can
+// see that the gallery loads one step at a time.
+const fixtureGalleryPagesPhotoCount = 130
 const fixtureParticipantTeamCreateEventId = 'event_e2e_participant_team_create_fixture'
 const fixtureParticipantTeamJoinEventId = 'event_e2e_participant_team_join_fixture'
 const fixtureParticipantTeamSoloEventId = 'event_e2e_participant_team_solo_fixture'
@@ -1527,9 +1528,10 @@ function buildFixtureSql(personas: StablePersona[]) {
       id, event_id, user_id, status, submitted_at, checked_in_at, check_in_source, created_at, updated_at
     ) values
       ('application_participant_photos_fixture_regular_user', ${sqlLiteral(fixtureParticipantPhotosEventId)}, ${sqlLiteral(regularUserId)}, 'approved', ${sqlLiteral(fixtureTimestamp)}, ${sqlLiteral(fixtureTimestamp)}, 'staff', ${sqlLiteral(fixtureTimestamp)}, ${sqlLiteral(fixtureTimestamp)})`,
-    // A Build event whose gallery is one photo longer than one page. The judge persona is its
+    // A Build event whose gallery is longer than two steps of 60 photos. The judge persona is its
     // event staff. The photos are rows only: they have no files, so a scenario that shows them
-    // answers the picture requests itself.
+    // answers the picture requests itself. The first photo and every fourth photo after it are
+    // upright, the others lie on their side, so the mosaic of the gallery has photos of two shapes.
     `insert into events (
       id, event_type, name, slug, description, city, country, address,
       registration_opens_at, registration_closes_at, state, max_team_members,
@@ -1545,9 +1547,12 @@ function buildFixtureSql(personas: StablePersona[]) {
       content_type, width, height, variants_stored_at, created_at
     ) values
       ${Array.from({ length: fixtureGalleryPagesPhotoCount }, (_, index) => {
-        const number = String(index + 1).padStart(2, '0')
+        const number = String(index + 1).padStart(3, '0')
+        const [width, height] = index % 4 === 0 ? [1000, 1500] : [1500, 1000]
+        // One minute after the photo before it, so the list has the order of the numbers.
+        const createdAt = new Date(Date.UTC(2020, 0, 1, 0, index + 1)).toISOString()
 
-        return `('photo_gallery_pages_${number}', ${sqlLiteral(fixtureGalleryPagesEventId)}, ${sqlLiteral(judgeId)}, 'events/${fixtureGalleryPagesEventId}/photos/photo_gallery_pages_${number}/fixture', 1, 'page-photo-${number}.jpg', 'image/jpeg', 1500, 1000, ${sqlLiteral(fixtureTimestamp)}, '2020-01-01T00:${number}:00.000Z')`
+        return `('photo_gallery_pages_${number}', ${sqlLiteral(fixtureGalleryPagesEventId)}, ${sqlLiteral(judgeId)}, 'events/${fixtureGalleryPagesEventId}/photos/photo_gallery_pages_${number}/fixture', 1, 'page-photo-${number}.jpg', 'image/jpeg', ${width}, ${height}, ${sqlLiteral(fixtureTimestamp)}, ${sqlLiteral(createdAt)})`
       }).join(',\n      ')}`,
     // A Build event for the staff assignment scenario, with the fixture challenges. The event
     // admin persona manages it, the judge persona is its staff, and the regular user is a

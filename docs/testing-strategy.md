@@ -399,7 +399,7 @@ state.
   next step, event staff hiding it, a photo whose preview fails and is
   requested again, first by the gallery and then with Try again, the photo
   viewer leading from one photo to the next on a phone, a photo that is
-  added twice and stays in the gallery once, a picture that only the browser of the person may keep, a list of 61 photos that shows 60 and loads the last one near its end, the photo viewer leading on from the last loaded photo to a photo that the page had not loaded, and an organizer
+  added twice and stays in the gallery once, a picture that only the browser of the person may keep, a list of 130 photos that shows 60 and loads one more step of 60 near its end, the photo viewer leading on from the last loaded photo to a photo that the page had not loaded, a mosaic in which a photo starts next to a taller photo before that photo ends and keeps its place when more photos are loaded, the two photo columns of a participant and the one column of event staff on a phone, and an organizer
   allowing participant photos in the event builder.
 
 Structured operation coverage uses a fresh generated-schema module and an

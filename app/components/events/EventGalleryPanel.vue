@@ -6,10 +6,11 @@ import 'photoswipe/style.css'
 
 import type PhotoSwipeLightbox from 'photoswipe/lightbox'
 
-import { useIntersectionObserver } from '@vueuse/core'
+import { useElementSize, useIntersectionObserver } from '@vueuse/core'
 
 import EventGalleryPhotoCard from '~/components/events/molecules/EventGalleryPhotoCard.vue'
 import EventGalleryUploadStatus from '~/components/events/molecules/EventGalleryUploadStatus.vue'
+import { splitPhotosIntoMosaicColumns } from '~/domains/events/gallery'
 
 interface EventGalleryFilterOption {
   label: string
@@ -88,7 +89,6 @@ const activeFilter = defineModel<string>('activeFilter', {
 })
 
 const fileInput = ref<HTMLInputElement | null>(null)
-const galleryElement = ref<HTMLElement | null>(null)
 const dragDepth = ref(0)
 const isDragTargetActive = ref(false)
 // The people who manage the gallery and participants who add photos use the same upload control.
@@ -121,20 +121,46 @@ function askForMorePhotos() {
   }
 }
 
-// The list loads its next photos by itself. `loadMoreMarker` covers the last part of the list:
-// while it is on screen, the person is near the end, and the panel asks for more photos.
+// The list loads its next photos by itself. `loadMoreMarker` covers the last part of the list.
+// When it comes on screen, the person is near the end, and the panel asks for more photos. The
+// template makes the marker anew whenever the number of photos changes (its `key`), and a new
+// marker reports at once whether it is on screen. So a list that is still near its end after new
+// photos arrived asks again, and a list that is not asks only once.
 const loadMoreMarker = useTemplateRef<HTMLElement>('loadMoreMarker')
-const isNearEndOfList = shallowRef(false)
 
-useIntersectionObserver(loadMoreMarker, ([entry]) => {
-  isNearEndOfList.value = entry?.isIntersecting ?? false
-})
-
-watchEffect(() => {
-  if (isNearEndOfList.value) {
+useIntersectionObserver(loadMoreMarker, (reports) => {
+  if (reports.at(-1)?.isIntersecting) {
     askForMorePhotos()
   }
 })
+
+// The photos stand in the columns of a mosaic: every photo keeps its shape, and the next photo
+// goes into the column that is the shortest (`splitPhotosIntoMosaicColumns`).
+const photoMosaic = useTemplateRef<HTMLElement>('photoMosaic')
+const { width: measuredMosaicWidth } = useElementSize(photoMosaic)
+// Until the mosaic is measured, on the server and in the first moment in the browser, it lays its
+// photos out for a phone.
+const mosaicWidth = computed(() => measuredMosaicWidth.value || 360)
+// The space between two cards in px: `gap-3` in the template.
+const mosaicGap = 12
+// The height of the line of controls under a picture in px (`EventGalleryPhotoCard`).
+const cardControlsHeight = 52
+// For the people who manage the gallery a column is at least 270 px wide, the width that the
+// controls under a picture need. Pictures without controls can be narrower, so a narrow screen
+// shows them one column more.
+const mosaicColumnCount = computed(() => {
+  if (mosaicWidth.value < 560) return props.canManage ? 1 : 2
+  if (mosaicWidth.value < 840) return props.canManage ? 2 : 3
+
+  return mosaicWidth.value < 1120 ? 3 : 4
+})
+// `mosaicGap` and `cardControlsHeight` only steer which column gets the next photo. A number that
+// is a little off makes the columns a little less even, nothing more.
+const photoColumns = computed(() => splitPhotosIntoMosaicColumns(props.photos, {
+  columnCount: mosaicColumnCount.value,
+  columnWidth: (mosaicWidth.value - (mosaicColumnCount.value - 1) * mosaicGap) / mosaicColumnCount.value,
+  cardHeightBesidePicture: mosaicGap + (props.canManage ? cardControlsHeight : 0)
+}))
 
 function openFilePicker() {
   if (!canUpload.value || props.isUploading) {
@@ -225,27 +251,44 @@ function onDropTargetDrop(event: DragEvent) {
   }
 }
 
-// The photo viewer (PhotoSwipe) of the photo grid. It exists as long as the grid is on the page.
+// The photo viewer (PhotoSwipe) of the list on screen. It exists as long as the mosaic is on the page.
 let photoViewer: PhotoSwipeLightbox | undefined
 
-// PhotoSwipe listens for clicks on the gallery, including photos added after it mounts.
-watch(galleryElement, async (gallery, _previous, onCleanup) => {
-  if (!gallery) return
+/**
+ * What the photo viewer needs to show one photo. `element` is the picture link of the photo in
+ * the mosaic: the viewer opens out of that picture and closes back into it.
+ */
+function viewerSlideOf(photo: EventPhotoRecord | undefined) {
+  if (!photo) return {}
+
+  return {
+    src: photo.originalUrl ?? undefined,
+    msrc: photo.previewUrl ?? undefined,
+    width: photo.width,
+    height: photo.height,
+    element: photoMosaic.value?.querySelector<HTMLElement>(`a[data-photoswipe-photo="${photo.id}"]`) ?? undefined
+  }
+}
+
+watch(photoMosaic, async (mosaic, _previous, onCleanup) => {
+  if (!mosaic) return
 
   const { default: PhotoSwipeLightbox } = await import('photoswipe/lightbox')
-  if (gallery !== galleryElement.value) return
+  if (mosaic !== photoMosaic.value) return
 
   const lightbox = new PhotoSwipeLightbox({
-    gallery,
-    children: 'a[data-photoswipe-photo]',
     showHideAnimationType: 'zoom',
     // The viewer stops at the first and at the last photo. Going round would lead from the first
     // photo to the last loaded one, which is not the last photo of a list that has more.
     loop: false,
     pswpModule: () => import('photoswipe')
   })
-  // The open viewer steps through the photos on the page. From the third last of them on it asks
-  // for the next photos of the list, so the person can step on without closing the viewer.
+  // The viewer takes its photos from the photo list, not from the page. The mosaic keeps the
+  // photos in columns, and the viewer leads through them in the order of the list.
+  lightbox.addFilter('numItems', () => props.photos.length)
+  lightbox.addFilter('itemData', (_slide, photoIndex) => viewerSlideOf(props.photos[photoIndex]))
+  // The open viewer steps through the loaded photos. From the third last of them on it asks for
+  // the next photos of the list, so the person can step on without closing the viewer.
   lightbox.on('change', () => {
     const openPhotoIndex = lightbox.pswp?.currIndex ?? 0
 
@@ -261,17 +304,24 @@ watch(galleryElement, async (gallery, _previous, onCleanup) => {
   })
 }, { flush: 'post' })
 
-// The open viewer read the photo links of the page when it opened. After more photos arrived it
-// reads the links again. The slide after the former last photo was empty: it gets the first new
-// photo, and the viewer shows its new photo count and its arrow to the next photo.
+/** Opens the photo viewer at the photo whose picture was clicked. */
+function openClickedPhoto(click: MouseEvent) {
+  const photoId = (click.target as Element).closest<HTMLElement>('a[data-photoswipe-photo]')?.dataset.photoswipePhoto
+  const photoIndex = props.photos.findIndex(photo => photo.id === photoId)
+
+  // Without the viewer, and for a click with a modifier key, the browser does what it does with
+  // every link: it opens the full picture, for example in a new tab.
+  if (!photoViewer || photoIndex < 0 || click.metaKey || click.ctrlKey || click.shiftKey || click.altKey) return
+
+  click.preventDefault()
+  photoViewer.loadAndOpen(photoIndex, undefined, { x: click.clientX, y: click.clientY })
+}
+
+// More photos arrived while the viewer is open. The slide after the former last photo was empty:
+// it gets the first new photo, and the viewer shows its new photo count and its arrow to the
+// next photo.
 watch(() => props.photos.length, (_photoCount, formerPhotoCount) => {
-  const openViewer = photoViewer?.pswp
-  const photoLinks = openViewer?.options.dataSource
-
-  if (!openViewer || !photoLinks || Array.isArray(photoLinks)) return
-
-  photoLinks.items = undefined
-  openViewer.refreshSlideContent(formerPhotoCount)
+  photoViewer?.pswp?.refreshSlideContent(formerPhotoCount)
 }, { flush: 'post' })
 </script>
 
@@ -431,11 +481,7 @@ watch(() => props.photos.length, (_photoCount, formerPhotoCount) => {
           @dragleave="onDropTargetDragLeave"
           @drop="onDropTargetDrop"
         >
-          <!-- The lightbox opens every photo link inside this element. -->
-          <div
-            ref="galleryElement"
-            class="space-y-4"
-          >
+          <div class="space-y-4">
             <p
               v-if="listNote"
               class="text-sm text-muted"
@@ -443,23 +489,33 @@ watch(() => props.photos.length, (_photoCount, formerPhotoCount) => {
               {{ listNote }}
             </p>
 
-            <!-- `items-start`: a card is as tall as its own photo, also next to a taller one. -->
-            <div class="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              <EventGalleryPhotoCard
-                v-for="photo in photos"
-                :key="photo.id"
-                :photo="photo"
-                :show-uploader="showUploader"
-                :show-curation-badges="showCurationBadges"
-                :can-manage="canManage"
-                :has-pending-mutation="!!pendingChange"
-                :is-deleting="pendingChange?.photoId === photo.id && pendingChange.action === 'delete'"
-                :is-toggling-hidden="pendingChange?.photoId === photo.id && pendingChange.action === 'hidden'"
-                @delete="emit('deletePhoto', photo)"
-                @toggle-public-visibility="emit('togglePublicVisibility', { photo, value: $event })"
-                @toggle-highlight="emit('toggleHighlight', { photo, value: $event })"
-                @toggle-hidden="emit('toggleHidden', { photo, value: $event })"
-              />
+            <!-- The mosaic: its columns stand next to each other, and `photoColumns` holds the photos of each column. A click on a picture opens the photo viewer. -->
+            <div
+              ref="photoMosaic"
+              class="flex items-start gap-3"
+              @click="openClickedPhoto"
+            >
+              <div
+                v-for="(columnPhotos, columnIndex) in photoColumns"
+                :key="columnIndex"
+                class="flex min-w-0 flex-1 flex-col gap-3"
+              >
+                <EventGalleryPhotoCard
+                  v-for="photo in columnPhotos"
+                  :key="photo.id"
+                  :photo="photo"
+                  :show-uploader="showUploader"
+                  :show-curation-badges="showCurationBadges"
+                  :can-manage="canManage"
+                  :has-pending-mutation="!!pendingChange"
+                  :is-deleting="pendingChange?.photoId === photo.id && pendingChange.action === 'delete'"
+                  :is-toggling-hidden="pendingChange?.photoId === photo.id && pendingChange.action === 'hidden'"
+                  @delete="emit('deletePhoto', photo)"
+                  @toggle-public-visibility="emit('togglePublicVisibility', { photo, value: $event })"
+                  @toggle-highlight="emit('toggleHighlight', { photo, value: $event })"
+                  @toggle-hidden="emit('toggleHidden', { photo, value: $event })"
+                />
+              </div>
             </div>
 
             <p
@@ -475,6 +531,7 @@ watch(() => props.photos.length, (_photoCount, formerPhotoCount) => {
           <div
             v-if="hasMorePhotos"
             ref="loadMoreMarker"
+            :key="photos.length"
             class="pointer-events-none absolute inset-x-0 bottom-0 h-[1500px]"
             aria-hidden="true"
           />

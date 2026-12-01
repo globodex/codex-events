@@ -37,17 +37,30 @@ Feature: Participant photos
   @task-528-4
   Scenario: A long photo list loads its next photos near its end
     Given I open the gallery of "gallery-pages-fixture-event" as event staff
-    Then the gallery should list 60 of its 61 photos
+    Then the gallery should list 60 of its 130 photos
     When I go to the end of the photo list
-    Then the gallery should list all 61 photos
+    Then the gallery should list 120 photos, one step more
 
   @task-528-4
   Scenario: The photo viewer leads on into photos that the page has not loaded yet
     Given I open the gallery of "gallery-pages-fixture-event" as event staff
-    Then the gallery should list 60 of its 61 photos
-    When I open the last listed photo in the photo viewer
+    Then the gallery should list 60 of its 130 photos
+    When I open the photo "page-photo-060.jpg" in the photo viewer
     And I go to the next photo in the photo viewer
-    Then the photo viewer should show the last photo of the list as photo 61 of 61
+    Then the photo viewer should show the photo "page-photo-061.jpg" as photo 61 of 120
+
+  @task-528-6
+  Scenario: The photos of a list stand as a mosaic
+    Given I open the gallery of "gallery-pages-fixture-event" as event staff
+    Then the photo "page-photo-004.jpg" should start before the taller photo "page-photo-001.jpg" next to it ends
+    And the photo "page-photo-004.jpg" should keep its place when more photos of the list are loaded
+
+  @task-528-6
+  Scenario: A phone shows two photos next to each other, and one photo with controls
+    Given event staff add the photo "phone-one.png" to the gallery of "participant-photos-fixture-event"
+    And event staff add the photo "phone-two.png" to the gallery of "participant-photos-fixture-event"
+    Then a participant should see 2 photo columns in the gallery of "participant-photos-fixture-event" on a phone
+    And event staff should see 1 photo column in the gallery of "participant-photos-fixture-event" on a phone
 
   @task-528-3
   Scenario: A photo that is already in the gallery is not added again

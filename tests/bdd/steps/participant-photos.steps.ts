@@ -1,11 +1,11 @@
-import type { Locator, Page } from '@playwright/test'
+import type { Browser, Locator, Page } from '@playwright/test'
 
 import { devices, expect } from '@playwright/test'
 import { createBdd } from 'playwright-bdd'
 
 import { openBuilderExtra } from '../support/event-builder.ts'
 import { holdBrowserGet } from '../support/hold-browser-get.ts'
-import { getBaseUrl, parsePersonaKey } from '../support/personas.ts'
+import { getBaseUrl, parsePersonaKey, type StablePersonaKey } from '../support/personas.ts'
 import { signInAs } from '../support/session-state.ts'
 
 const { Given, When, Then } = createBdd()
@@ -277,15 +277,19 @@ When('I go to the end of the photo list', async ({ page }) => {
   await listedPhotos(page).last().scrollIntoViewIfNeeded()
 })
 
-Then('the gallery should list all {int} photos', async ({ page }, listSize: number) => {
-  await expect(listedPhotos(page)).toHaveCount(listSize)
+// Nearing the end of a list asks for one step of photos. The step waits a moment to see that no
+// second step follows by itself.
+Then('the gallery should list {int} photos, one step more', async ({ page }, listedCount: number) => {
+  await expect(listedPhotos(page)).toHaveCount(listedCount)
+  await page.waitForTimeout(1000)
+  await expect(listedPhotos(page)).toHaveCount(listedCount)
 })
 
 // A click of the test would first scroll the photo into view, and the page would then load the next
 // photos by itself. The step sends the click without scrolling, so only the photo viewer can ask
 // for them.
-When('I open the last listed photo in the photo viewer', async ({ page }) => {
-  await photoLink(listedPhotos(page).last()).dispatchEvent('click')
+When('I open the photo {string} in the photo viewer', async ({ page }, fileName: string) => {
+  await photoLink(listedPhoto(page, fileName)).dispatchEvent('click')
   await expect(page.locator('.pswp__counter')).toBeVisible()
 })
 
@@ -294,11 +298,67 @@ When('I go to the next photo in the photo viewer', async ({ page }) => {
   await page.locator('.pswp__button--arrow--next').click()
 })
 
-Then('the photo viewer should show the last photo of the list as photo {int} of {int}', async ({ page }, photoNumber: number, listSize: number) => {
-  const lastPhotoAddress = await photoLink(listedPhotos(page).last()).evaluate((link: HTMLAnchorElement) => link.href)
+Then('the photo viewer should show the photo {string} as photo {int} of {int}', async ({ page }, fileName: string, photoNumber: number, listSize: number) => {
+  const photoAddress = await photoLink(listedPhoto(page, fileName)).evaluate((link: HTMLAnchorElement) => link.href)
   // The photo viewer marks the slide of the open photo with `aria-hidden="false"`.
   const openPicture = page.locator('.pswp__item[aria-hidden="false"] img:not(.pswp__img--placeholder)')
 
   await expect(page.locator('.pswp__counter')).toHaveText(`${photoNumber} / ${listSize}`)
-  await expect(openPicture).toHaveJSProperty('src', lastPhotoAddress)
+  await expect(openPicture).toHaveJSProperty('src', photoAddress)
+})
+
+/** Where a listed photo stands on the page, in px from the first photo of the list. The first photo is the top left corner of the mosaic. */
+async function placeInMosaic(page: Page, fileName: string) {
+  const photo = (await listedPhoto(page, fileName).boundingBox())!
+  const firstPhoto = (await listedPhotos(page).first().boundingBox())!
+
+  return { left: Math.round(photo.x - firstPhoto.x), top: Math.round(photo.y - firstPhoto.y) }
+}
+
+// In a mosaic the next photo goes under the shortest column. It does not wait in a new row until
+// the tallest photo of the row above has ended.
+Then('the photo {string} should start before the taller photo {string} next to it ends', async ({ page }, fileName: string, tallerFileName: string) => {
+  const photo = (await listedPhoto(page, fileName).boundingBox())!
+  const tallerPhoto = (await listedPhoto(page, tallerFileName).boundingBox())!
+
+  expect(photo.x).not.toBe(tallerPhoto.x)
+  expect(photo.y).toBeGreaterThan(tallerPhoto.y)
+  expect(photo.y).toBeLessThan(tallerPhoto.y + tallerPhoto.height)
+})
+
+Then('the photo {string} should keep its place when more photos of the list are loaded', async ({ page }, fileName: string) => {
+  const placeBefore = await placeInMosaic(page, fileName)
+  const loadedBefore = await listedPhotos(page).count()
+
+  await listedPhotos(page).last().scrollIntoViewIfNeeded()
+  await expect(listedPhotos(page)).not.toHaveCount(loadedBefore)
+
+  expect(await placeInMosaic(page, fileName)).toEqual(placeBefore)
+})
+
+/** Opens the gallery of an event in a phone browser as the given persona and counts the columns of its photo mosaic. */
+async function countPhotoColumnsOnPhone(browser: Browser, persona: StablePersonaKey, eventSlug: string) {
+  const phoneBrowser = await browser.newContext({ ...devices['iPhone 13'], baseURL: getBaseUrl() })
+  const phone = await phoneBrowser.newPage()
+
+  await signInAs(persona, phone)
+  await phone.goto(`/account/events/${eventSlug}?tab=gallery`)
+  await expect(listedPhotos(phone).nth(1)).toBeVisible()
+
+  // Photos of one column start at the same distance from the left edge.
+  const leftEdges = await listedPhotos(phone).evaluateAll(photos => photos.map(photo => Math.round(photo.getBoundingClientRect().left)))
+
+  await phoneBrowser.close()
+
+  return new Set(leftEdges).size
+}
+
+// A participant has pictures without controls, so two of them fit next to each other on a phone.
+Then('a participant should see {int} photo column(s) in the gallery of {string} on a phone', async ({ browser }, columnCount: number, eventSlug: string) => {
+  expect(await countPhotoColumnsOnPhone(browser, 'regular_user', eventSlug)).toBe(columnCount)
+})
+
+// Event staff have a line of controls under every picture, which needs the width of a phone.
+Then('event staff should see {int} photo column(s) in the gallery of {string} on a phone', async ({ browser }, columnCount: number, eventSlug: string) => {
+  expect(await countPhotoColumnsOnPhone(browser, eventStaffPersona, eventSlug)).toBe(columnCount)
 })

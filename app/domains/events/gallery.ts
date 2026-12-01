@@ -75,3 +75,33 @@ export function createEventGalleryUploadBatches<T extends Pick<File, 'size'>>(fi
 
   return batches
 }
+
+/**
+ * Splits the photos of a list into the columns of a mosaic.
+ *
+ * Every photo goes into the column that is the shortest when its turn comes, and into the first
+ * of them when several are equally short. So the columns end near each other, a column keeps the
+ * order of the list from top to bottom, and a photo keeps its column when more photos are added
+ * after it.
+ */
+export function splitPhotosIntoMosaicColumns<Photo extends { width: number, height: number }>(
+  photos: readonly Photo[],
+  mosaic: {
+    columnCount: number
+    /** The width of one column in px. A picture is as wide as its column. */
+    columnWidth: number
+    /** What a card adds to the height of its picture in px: its controls and the space to the next card. */
+    cardHeightBesidePicture: number
+  }
+) {
+  const columns = Array.from({ length: mosaic.columnCount }, () => ({ height: 0, photos: [] as Photo[] }))
+
+  for (const photo of photos) {
+    const shortestColumn = columns.reduce((shortest, column) => column.height < shortest.height ? column : shortest)
+
+    shortestColumn.photos.push(photo)
+    shortestColumn.height += mosaic.columnWidth * photo.height / photo.width + mosaic.cardHeightBesidePicture
+  }
+
+  return columns.map(column => column.photos)
+}

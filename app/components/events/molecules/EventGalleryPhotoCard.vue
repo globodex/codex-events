@@ -97,16 +97,15 @@ function highlightSwitchId(photoId: string) {
 </script>
 
 <template>
+  <!-- `@container`: the caption below asks how wide this card is. -->
   <article
-    class="group overflow-hidden rounded-2xl border border-black/8 bg-white/80 shadow-[0_18px_50px_-28px_rgba(15,23,42,0.35)] dark:border-white/[0.08] dark:bg-[#111111]"
+    class="group @container overflow-hidden rounded-2xl border border-black/8 bg-white/80 shadow-[0_18px_50px_-28px_rgba(15,23,42,0.35)] dark:border-white/[0.08] dark:bg-[#111111]"
   >
     <div class="relative">
       <a
         v-if="photo.originalUrl && photo.previewUrl && previewLoad !== 'failed'"
         :href="photo.originalUrl"
         :data-photoswipe-photo="photo.id"
-        :data-pswp-width="photo.width"
-        :data-pswp-height="photo.height"
         aria-label="Open photo"
         class="block"
       >
@@ -181,9 +180,12 @@ function highlightSwitchId(photoId: string) {
 
       <!-- Clicks go through this layer to the picture. Only the download button takes them. -->
       <div class="pointer-events-none absolute inset-x-0 bottom-0">
-        <!-- The caption shows on hover and on keyboard focus. A screen without hover, like a phone, always shows it. -->
+        <!--
+          The caption shows on hover and on keyboard focus. A screen without hover, like a phone, always shows it.
+          A card narrower than 16rem has no room for it, for example one of two cards next to each other on a phone.
+        -->
         <div
-          class="bg-gradient-to-t from-black/75 to-transparent pb-3 pl-3 pr-14 pt-10 text-white opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+          class="hidden bg-gradient-to-t from-black/75 to-transparent pb-3 pl-3 pr-14 pt-10 text-white opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100 @3xs:block [@media(hover:none)]:opacity-100"
         >
           <p
             v-if="canManage"
