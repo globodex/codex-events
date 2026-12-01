@@ -5,6 +5,27 @@ export const eventPhotoImageVariantValues = [
 
 export type EventPhotoImageVariant = typeof eventPhotoImageVariantValues[number]
 
+/**
+ * The named lists of the gallery of an event. `event-team` holds every photo of the event team, and
+ * `highlighted`, `not-highlighted` and `public` are parts of it. `participants` holds the photos
+ * that participants added. A list request without a view gets the photos of both kinds.
+ */
+export const eventPhotoListViewValues = [
+  'event-team',
+  'highlighted',
+  'not-highlighted',
+  'public',
+  'participants'
+] as const
+
+export type EventPhotoListView = typeof eventPhotoListViewValues[number]
+
+/** How many photos of each named list the viewer may see. */
+export type EventPhotoListCounts = Record<EventPhotoListView, number>
+
+/** How many photos one page of a gallery list holds, unless the request asks for another size. */
+export const eventPhotoPageSize = 60
+
 export interface EventPhotoRecord {
   id: string
   eventId: string

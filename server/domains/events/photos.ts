@@ -5,8 +5,12 @@ import { z } from 'zod'
 
 import {
   canAddParticipantPhotos,
+  eventPhotoListViewValues,
+  eventPhotoPageSize,
   maxParticipantPhotosPerEvent,
   type EventPhotoImageVariant,
+  type EventPhotoListCounts,
+  type EventPhotoListView,
   type EventPhotoRecord
 } from '#shared/domains/events/photos'
 
@@ -84,6 +88,12 @@ export const eventPhotoImageQuerySchema = z.object({
   variant: z.enum(['preview', 'original']).default('original'),
   download: z.literal('1').optional(),
   v: z.string().trim().min(1).optional()
+})
+
+export const listEventPhotosQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  page_size: z.coerce.number().int().min(1).max(100).default(eventPhotoPageSize),
+  view: z.enum(eventPhotoListViewValues).optional()
 })
 
 export const publicEventPhotoImageQuerySchema = z.object({
@@ -843,6 +853,95 @@ export async function listEventPhotoRecords(
       uploader: mayKnowUploader ? usersById.get(photo.uploadedByUserId) ?? null : null
     })
   })
+}
+
+/** The photos that belong to one named list of the gallery (`eventPhotoListViewValues`). */
+function photosOfListView(view: EventPhotoListView) {
+  const ofEventTeam = eq(eventPhotos.isParticipantUpload, false)
+
+  switch (view) {
+    case 'event-team':
+      return ofEventTeam
+    case 'highlighted':
+      return and(ofEventTeam, eq(eventPhotos.isHighlighted, true))
+    case 'not-highlighted':
+      return and(ofEventTeam, eq(eventPhotos.isHighlighted, false))
+    case 'public':
+      return and(ofEventTeam, eq(eventPhotos.isPubliclyVisible, true))
+    case 'participants':
+      return eq(eventPhotos.isParticipantUpload, true)
+  }
+}
+
+/**
+ * One page of the protected gallery of an event as this viewer may see it, oldest photo first,
+ * and how many photos the whole list holds. Without a view, the list holds every photo.
+ *
+ * A viewer who does not manage the gallery gets no hidden photo and does not learn who added a
+ * participant photo.
+ */
+export async function listEventPhotoPage(
+  database: AppDatabase,
+  eventId: string,
+  viewer: EventPhotoViewer,
+  query: z.infer<typeof listEventPhotosQuerySchema>
+) {
+  const photosOfList = and(
+    viewablePhotosOfEvent(eventId, viewer),
+    query.view ? photosOfListView(query.view) : undefined
+  )
+  const rows = await database
+    .select({
+      photo: eventPhotos,
+      uploader: { id: users.id, displayName: users.displayName }
+    })
+    .from(eventPhotos)
+    .innerJoin(users, eq(users.id, eventPhotos.uploadedByUserId))
+    .where(photosOfList)
+    // The id settles the order of photos with the same time, so no photo moves between two pages.
+    .orderBy(asc(eventPhotos.createdAt), asc(eventPhotos.id))
+    .limit(query.page_size)
+    .offset((query.page - 1) * query.page_size)
+  const [{ total } = { total: 0 }] = await database
+    .select({ total: count() })
+    .from(eventPhotos)
+    .where(photosOfList)
+
+  return {
+    total,
+    photos: rows.map(({ photo, uploader }) => {
+      const mayKnowUploader = viewer.canManage || !photo.isParticipantUpload
+
+      return serializeEventPhotoRecord(photo, {
+        imagePathBuilder: (photoId, variant, version) => buildEventPhotoImageUrl(eventId, photoId, variant, version),
+        includeProtectedGalleryFields: true,
+        uploadedByUserId: mayKnowUploader ? photo.uploadedByUserId : null,
+        uploader: mayKnowUploader ? uploader : null
+      })
+    })
+  }
+}
+
+/** How many photos each named list of the gallery holds for this viewer. One read counts them all. */
+export async function countEventPhotosByListView(
+  database: AppDatabase,
+  eventId: string,
+  viewer: EventPhotoViewer
+): Promise<EventPhotoListCounts> {
+  const countOf = (view: EventPhotoListView) =>
+    sql<number>`coalesce(sum(case when ${photosOfListView(view)} then 1 else 0 end), 0)`
+  const [counts] = await database
+    .select({
+      'event-team': countOf('event-team'),
+      'highlighted': countOf('highlighted'),
+      'not-highlighted': countOf('not-highlighted'),
+      'public': countOf('public'),
+      'participants': countOf('participants')
+    })
+    .from(eventPhotos)
+    .where(viewablePhotosOfEvent(eventId, viewer))
+
+  return counts!
 }
 
 export async function listPublicEventPhotoRecords(

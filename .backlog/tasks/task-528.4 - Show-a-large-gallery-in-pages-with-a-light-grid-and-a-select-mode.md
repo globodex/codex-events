@@ -1,10 +1,11 @@
 ---
 id: TASK-528.4
 title: Show a large gallery in pages with a light grid and a select mode
-status: To Do
+status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-01T17:14:00Z'
+updated_date: '2026-12-01T18:36:00Z'
 labels: []
 milestone: m-3
 dependencies: []
@@ -41,3 +42,18 @@ Last step of the gallery rebuild (TASK-528). The gallery page reads every photo 
 - [ ] #7 Auth and permissions changes follow the documented platform model
 - [ ] #8 Risks and follow ups are recorded in the task summary
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Step 1 (the list on the server): `GET /api/events/:eventId/photos` answers in pages with `page` and `page_size` (default 60, at most 100), the paging names that the teams list already uses. `view` selects a named list: `event-team`, `highlighted`, `not-highlighted`, `public`, or `participants`; without it the list holds every photo. `meta` carries `page`, `pageSize`, `total` and `viewCounts`. The order is the photo time and then the id, so photos with the same time keep their place between pages. The gallery page still reads its own page contract in this step.
+Step 2 (the page): the gallery page reads its first page and the counts in its one page read and loads further pages from the list route. Open with Alex before this step: where the photos of participants go once the list of the event team grows by itself, and whether a select mode for many photos is still wanted next to the switches on each card (TASK-528.5).
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+On 2026-12-01 Alex asked for a compact card with the two switches on one line (TASK-528.5, released in v1.34.0). The switches on each card therefore stay; a select mode would come on top of them, so it is asked again before it is built.
+
+Step 1 is done (2026-12-01): the photo list route answers in pages with named lists and counts. Validation: lint, typecheck, unit (727), integration (810), full BDD (155 + 1). The browser step that reads the cache headers of a picture used `currentSrc`, which is empty while a picture loads; under load it then asked for the page itself and found no headers. It uses `src` now.
+<!-- SECTION:NOTES:END -->

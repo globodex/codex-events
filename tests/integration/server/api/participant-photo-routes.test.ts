@@ -737,6 +737,81 @@ describe('TASK-451 participant photos', () => {
     })
   })
 
+  describe('the photo list in pages', () => {
+    /** Reads one page of the photo list of `event_1` as the given user. */
+    async function listPhotoPage(context: Context, userId: string, query: string) {
+      signIn(userId)
+      const response = await context.harness.request(`/api/events/event_1/photos?${query}`)
+
+      expect(response.status).toBe(200)
+      const page = await response.json() as {
+        data: EventPhotoRecord[]
+        meta: { page: number, pageSize: number, total: number, viewCounts: Record<string, number> }
+      }
+
+      return { ids: page.data.map(photo => photo.id), meta: page.meta }
+    }
+
+    /** Three photos of the event team (one highlighted, one public) and two participant photos (one hidden). */
+    async function addMixedPhotos(context: Context) {
+      const ofEventTeam = { isParticipantUpload: false, uploadedByUserId: 'staff' }
+
+      await addPhoto(context, { id: 'team_1', ...ofEventTeam, isHighlighted: true })
+      await addPhoto(context, { id: 'team_2', ...ofEventTeam, isPubliclyVisible: true })
+      await addPhoto(context, { id: 'team_3', ...ofEventTeam })
+      await addPhoto(context, { id: 'participant_1' })
+      await addPhoto(context, { id: 'participant_2', isHidden: true })
+    }
+
+    test('gives one page at a time and the size of the whole list', async () => {
+      const context = await createContext()
+      await addMixedPhotos(context)
+
+      // `addPhoto` gives every photo the same time, so the pages rely on the id for their order.
+      const firstPage = await listPhotoPage(context, 'staff', 'page_size=2')
+      const secondPage = await listPhotoPage(context, 'staff', 'page_size=2&page=2')
+      const lastPage = await listPhotoPage(context, 'staff', 'page_size=2&page=3')
+
+      expect(firstPage.meta).toMatchObject({ page: 1, pageSize: 2, total: 5 })
+      expect([...firstPage.ids, ...secondPage.ids, ...lastPage.ids].sort()).toEqual([
+        'participant_1', 'participant_2', 'team_1', 'team_2', 'team_3'
+      ])
+      expect(lastPage.ids).toHaveLength(1)
+    })
+
+    test.each([
+      ['event-team', ['team_1', 'team_2', 'team_3']],
+      ['highlighted', ['team_1']],
+      ['not-highlighted', ['team_2', 'team_3']],
+      ['public', ['team_2']],
+      ['participants', ['participant_1', 'participant_2']]
+    ])('the list %s holds only its photos', async (view, expectedIds) => {
+      const context = await createContext()
+      await addMixedPhotos(context)
+
+      const page = await listPhotoPage(context, 'staff', `view=${view}`)
+
+      expect(page.ids).toEqual(expectedIds)
+      expect(page.meta.total).toBe(expectedIds.length)
+    })
+
+    test('counts every named list as the reader may see it', async () => {
+      const context = await createContext()
+      await addApplication(context, checkedIn)
+      await addMixedPhotos(context)
+
+      const forStaff = await listPhotoPage(context, 'staff', 'page_size=1')
+      const forParticipant = await listPhotoPage(context, 'participant', 'page_size=1')
+
+      expect(forStaff.meta.viewCounts).toEqual({
+        'event-team': 3, 'highlighted': 1, 'not-highlighted': 2, 'public': 1, 'participants': 2
+      })
+      // A participant does not receive the hidden photo, so it is not counted for them.
+      expect(forParticipant.meta.viewCounts).toMatchObject({ 'event-team': 3, 'participants': 1 })
+      expect(forParticipant.meta.total).toBe(4)
+    })
+  })
+
   describe('the public event page', () => {
     test('hiding a public photo takes it off the public page, and showing it again does not put it back', async () => {
       const context = await createContext()

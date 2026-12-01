@@ -227,9 +227,10 @@ Then('the gallery should hold the photo {string} once and say that it was alread
 
 // The page asks the running server for the picture once more and reads the two headers that say
 // who may keep it. `cache: 'reload'` makes the browser ask the server and not use its own copy.
+// `image.src` is the address from the page. `currentSrc` is still empty while the picture loads.
 Then('the browser may keep the picture of the photo {string} for one day, and Cloudflare may not', async ({ page }, fileName: string) => {
   const mayKeep = await eventTeamPhoto(page, fileName).getByRole('img').evaluate(async (image: HTMLImageElement) => {
-    const response = await fetch(image.currentSrc, { cache: 'reload' })
+    const response = await fetch(image.src, { cache: 'reload' })
 
     return {
       browser: response.headers.get('cache-control'),
