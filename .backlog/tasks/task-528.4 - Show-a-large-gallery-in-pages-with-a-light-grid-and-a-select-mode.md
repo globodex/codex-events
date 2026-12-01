@@ -56,4 +56,6 @@ Step 2 (the page): the gallery page reads its first page and the counts in its o
 On 2026-12-01 Alex asked for a compact card with the two switches on one line (TASK-528.5, released in v1.34.0). The switches on each card therefore stay; a select mode would come on top of them, so it is asked again before it is built.
 
 Step 1 is done (2026-12-01): the photo list route answers in pages with named lists and counts. Validation: lint, typecheck, unit (727), integration (810), full BDD (155 + 1). The browser step that reads the cache headers of a picture used `currentSrc`, which is empty while a picture loads; under load it then asked for the page itself and found no headers. It uses `src` now.
+
+Correction to the note above: the integration run of step 1 had 814 tests, not 810.
 <!-- SECTION:NOTES:END -->

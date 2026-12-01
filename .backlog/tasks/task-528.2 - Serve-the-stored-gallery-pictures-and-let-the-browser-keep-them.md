@@ -1,11 +1,11 @@
 ---
 id: TASK-528.2
 title: Serve the stored gallery pictures and let the browser keep them
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-01T17:13:00Z'
-updated_date: '2026-12-01T18:11:00Z'
+updated_date: '2026-12-01T19:18:00Z'
 labels: []
 milestone: m-3
 dependencies: []
@@ -27,19 +27,19 @@ Second step of the gallery rebuild (TASK-528). Once every photo has its stored p
 - [x] #3 Downloads of the original and every error response of the image routes stay no-store
 - [x] #4 The central cache policy, AGENTS.md and the canonical docs name this one exception, and a test shows that no other protected API response becomes cacheable
 - [x] #5 The read-time resize code for gallery photos and the scheduled fill-in for old photos are removed
-- [ ] #6 A read-only count on the production database shows no photo without stored pictures before the release
+- [x] #6 A read-only count on the production database shows no photo without stored pictures before the release
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Canonical docs were updated or confirmed unchanged
-- [ ] #2 Code behavior matches canonical docs
-- [ ] #3 Relevant validation commands pass
-- [ ] #4 Tests were added or updated when behavior changed
-- [ ] #5 Test gaps are documented when automation is not practical
-- [ ] #6 Config and developer workflow docs were updated when setup changed
-- [ ] #7 Auth and permissions changes follow the documented platform model
-- [ ] #8 Risks and follow ups are recorded in the task summary
+- [x] #1 Canonical docs were updated or confirmed unchanged
+- [x] #2 Code behavior matches canonical docs
+- [x] #3 Relevant validation commands pass
+- [x] #4 Tests were added or updated when behavior changed
+- [x] #5 Test gaps are documented when automation is not practical
+- [x] #6 Config and developer workflow docs were updated when setup changed
+- [x] #7 Auth and permissions changes follow the documented platform model
+- [x] #8 Risks and follow ups are recorded in the task summary
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -63,3 +63,9 @@ Decisions. (1) One day for the browser copy (`max-age=86400`): the sign-in sessi
 
 Validation on 2026-12-01 before the commit: lint, typecheck, unit (727), integration (807), full BDD (155 + 1). The browser scenario read `private, max-age=86400, immutable` and `private, no-store` for a preview from the running server. Not released yet: release v1.34.0 went live on 2026-12-01 at 19:10 with 1,354 photos waiting for their stored variants, and this step is released when a read-only count on production shows none waiting. Migration 0099 stops the release if it comes earlier.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+The image routes of the protected and the public gallery send the stored preview or full display picture of a photo from R2 and no longer call Cloudflare Images. A picture of the protected gallery whose address names the photo revision carries Cache-Control: private, max-age=86400, immutable and Vary: Cookie, so the person's own browser keeps it for one day; Cloudflare-CDN-Cache-Control stays private, no-store. The central cache policy lets that browser header pass only on the image path, for a 200 answer, with exactly these two headers; AGENTS.md and the docs name the exception. Migration 0099 stops a release while a photo with a file has no stored pictures. The scheduled fill-in of TASK-528.1 is removed. Released in v1.35.0 on 2026-12-01 at 20:14, after a read-only count on production showed no photo waiting. Checked on the live site in Chrome: a preview and a full display picture answer 200 as image/webp with the two cache headers and Vary: Cookie and without a Cloudflare cache status; a download answers as an attachment with private, no-store; the same fast scroll as before the rebuild made 336 preview requests, all 200, with a median of 269 ms and a slowest of 845 ms (before: 379 ms and 3,979 ms for 189 requests, and 98 failures on the phone); in a fresh tab the nine pictures of the first screen came from the browser's own copy and none from the server; the public gallery loads its two photos with its public cache headers. Tests: image route tests with stored variants, a cache policy test for the exception and its fail-closed cases, a migration test for the guard, and a browser scenario that reads the two cache headers from the running server. Validation: lint, typecheck, unit (727), integration (807), full BDD (155 + 1). Limits: a browser that loaded a picture can hold it for up to one day after the person lost access or the photo was hidden; every picture request still makes a sign-in check and several database reads, which is most of the remaining 270 ms; the read step could not be tried on the test site before the release, because the test site needs a sign-in that only Alex can do.
+<!-- SECTION:FINAL_SUMMARY:END -->
