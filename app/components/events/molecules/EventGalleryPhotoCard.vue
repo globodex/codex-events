@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// One photo of the event gallery: the picture that opens in the photo viewer, its date and a
-// download link. The people who manage the gallery also get the file name and their controls.
+// One photo of the event gallery. The card is the picture, which opens in the photo viewer. Over the
+// bottom of the picture stand the date, who added the photo and a download button. The people who
+// manage the gallery also get the file name there, and one line of controls under the picture.
 import type { EventPhotoRecord } from '#shared/domains/events/photos'
 
 import { Switch as UiSwitch } from '~/components/ui/switch'
@@ -90,16 +91,8 @@ function publicVisibilitySwitchId(photoId: string) {
   return `event-gallery-public-visibility-${photoId}`
 }
 
-function publicVisibilityStatusLabel(photo: EventPhotoRecord) {
-  return photo.isPubliclyVisible ? 'Visible on the public page' : 'Only in the protected gallery'
-}
-
 function highlightSwitchId(photoId: string) {
   return `event-gallery-highlight-${photoId}`
-}
-
-function highlightStatusLabel(photo: EventPhotoRecord) {
-  return photo.isHighlighted ? 'Highlighted for participants' : 'In all photos only'
 }
 </script>
 
@@ -107,161 +100,146 @@ function highlightStatusLabel(photo: EventPhotoRecord) {
   <article
     class="group overflow-hidden rounded-2xl border border-black/8 bg-white/80 shadow-[0_18px_50px_-28px_rgba(15,23,42,0.35)] dark:border-white/[0.08] dark:bg-[#111111]"
   >
-    <a
-      v-if="photo.originalUrl && photo.previewUrl && previewLoad !== 'failed'"
-      :href="photo.originalUrl"
-      :data-photoswipe-photo="photo.id"
-      :data-pswp-width="photo.width"
-      :data-pswp-height="photo.height"
-      aria-label="Open photo"
-      class="block"
-    >
+    <div class="relative">
+      <a
+        v-if="photo.originalUrl && photo.previewUrl && previewLoad !== 'failed'"
+        :href="photo.originalUrl"
+        :data-photoswipe-photo="photo.id"
+        :data-pswp-width="photo.width"
+        :data-pswp-height="photo.height"
+        aria-label="Open photo"
+        class="block"
+      >
+        <div
+          class="overflow-hidden bg-black/[0.04] dark:bg-white/[0.04]"
+          :style="{ aspectRatio: `${photo.width} / ${photo.height}` }"
+        >
+          <!-- While the card pauses before it asks again, the frame stays empty. -->
+          <img
+            v-if="previewLoad === 'loading'"
+            ref="previewImage"
+            :src="photo.previewUrl"
+            alt="Event photo"
+            loading="lazy"
+            class="h-full w-full object-cover transition duration-500 group-hover:scale-[1.02]"
+            :class="{ 'opacity-50': photo.isHidden }"
+            @error="onPreviewLoadFailed"
+          >
+        </div>
+      </a>
       <div
-        class="overflow-hidden bg-black/[0.04] dark:bg-white/[0.04]"
+        v-else-if="previewLoad === 'failed'"
+        class="flex flex-col items-center justify-center gap-3 bg-black/[0.04] p-4 text-center dark:bg-white/[0.04]"
         :style="{ aspectRatio: `${photo.width} / ${photo.height}` }"
       >
-        <!-- While the card pauses before it asks again, the frame stays empty. -->
-        <img
-          v-if="previewLoad === 'loading'"
-          ref="previewImage"
-          :src="photo.previewUrl"
-          alt="Event photo"
-          loading="lazy"
-          class="h-full w-full object-cover transition duration-500 group-hover:scale-[1.02]"
-          :class="{ 'opacity-50': photo.isHidden }"
-          @error="onPreviewLoadFailed"
+        <p class="text-sm text-muted">
+          Photo did not load
+        </p>
+        <AppButton
+          color="neutral"
+          variant="solid"
+          size="sm"
+          @click="loadPreviewFromStart"
         >
+          Try again
+        </AppButton>
       </div>
-    </a>
-    <div
-      v-else-if="previewLoad === 'failed'"
-      class="flex flex-col items-center justify-center gap-3 bg-black/[0.04] p-4 text-center dark:bg-white/[0.04]"
-      :style="{ aspectRatio: `${photo.width} / ${photo.height}` }"
-    >
-      <p class="text-sm text-muted">
-        Photo did not load
-      </p>
-      <AppButton
-        color="neutral"
-        variant="solid"
-        size="sm"
-        @click="loadPreviewFromStart"
+
+      <!-- The marks of the photo. The people who manage the gallery read Highlight and Public from their switches. -->
+      <div
+        v-if="showCurationBadges"
+        class="pointer-events-none absolute left-3 top-3 flex flex-wrap gap-2"
       >
-        Try again
-      </AppButton>
+        <AppBadge
+          v-if="photo.isHidden"
+          color="error"
+          variant="solid"
+          size="sm"
+          class="rounded-full"
+        >
+          Hidden
+        </AppBadge>
+        <AppBadge
+          v-if="photo.isHighlighted && !canManage"
+          color="warning"
+          variant="solid"
+          size="sm"
+          class="rounded-full"
+        >
+          Highlight
+        </AppBadge>
+        <AppBadge
+          v-if="photo.isPubliclyVisible && !canManage"
+          color="success"
+          variant="solid"
+          size="sm"
+          class="rounded-full"
+        >
+          Public
+        </AppBadge>
+      </div>
+
+      <!-- Clicks go through this layer to the picture. Only the download button takes them. -->
+      <div class="pointer-events-none absolute inset-x-0 bottom-0">
+        <!-- The caption shows on hover and on keyboard focus. A screen without hover, like a phone, always shows it. -->
+        <div
+          class="bg-gradient-to-t from-black/75 to-transparent pb-3 pl-3 pr-14 pt-10 text-white opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+        >
+          <p
+            v-if="canManage"
+            class="truncate text-sm font-medium"
+          >
+            {{ photo.fileName ?? 'Gallery photo' }}
+          </p>
+          <p class="truncate text-xs text-white/85">
+            {{ formatPhotoTimestamp(photo.createdAt) }}<template v-if="showUploader && photo.uploadedBy">
+              · Added by {{ photo.uploadedBy.displayName }}
+            </template>
+          </p>
+        </div>
+
+        <AppButton
+          v-if="photo.originalUrl"
+          :to="`${photo.originalUrl}&download=1`"
+          external
+          icon="i-lucide-download"
+          color="neutral"
+          variant="solid"
+          size="sm"
+          class="pointer-events-auto absolute bottom-3 right-3 w-8 px-0"
+          aria-label="Download photo"
+        />
+      </div>
     </div>
 
-    <div class="space-y-4 p-4">
-      <div class="space-y-1">
-        <p
-          v-if="canManage"
-          class="truncate text-sm font-semibold text-highlighted dark:text-white"
-        >
-          {{ photo.fileName ?? 'Gallery photo' }}
-        </p>
-        <p class="text-xs text-muted">
-          {{ formatPhotoTimestamp(photo.createdAt) }}
-        </p>
-        <p
-          v-if="showUploader && photo.uploadedBy"
-          class="truncate text-xs text-muted"
-        >
-          Added by {{ photo.uploadedBy.displayName }}
-        </p>
-        <div
-          v-if="showCurationBadges"
-          class="flex flex-wrap gap-2 pt-1"
-        >
-          <AppBadge
-            v-if="photo.isHidden"
-            color="error"
-            variant="soft"
-            size="sm"
-            class="rounded-full"
-          >
-            Hidden
-          </AppBadge>
-          <AppBadge
-            v-if="photo.isHighlighted"
-            color="warning"
-            variant="soft"
-            size="sm"
-            class="rounded-full"
-          >
-            Highlight
-          </AppBadge>
-          <AppBadge
-            v-if="photo.isPubliclyVisible"
-            color="success"
-            variant="soft"
-            size="sm"
-            class="rounded-full"
-          >
-            Public
-          </AppBadge>
-        </div>
-      </div>
-
-      <AppButton
-        v-if="photo.originalUrl"
-        :to="`${photo.originalUrl}&download=1`"
-        external
-        icon="i-lucide-download"
-        color="neutral"
-        variant="outline"
-        size="sm"
+    <div
+      v-if="canManage"
+      class="flex items-center gap-4 px-3 py-2.5"
+    >
+      <!-- Highlights choose the photos of the event team for the curated view. Participant photos are always listed, so they have no highlight switch. -->
+      <AppTooltip
+        v-if="!photo.isParticipantUpload"
+        text="Participants see highlighted photos first when they open the gallery."
       >
-        Download
-      </AppButton>
-
-      <div
-        v-if="canManage"
-        class="flex flex-col gap-4 border-t border-black/8 pt-4 dark:border-white/[0.08]"
-      >
-        <!-- Highlights choose the photos of the event team for the curated view. Participant photos are always listed, so they have no highlight switch. -->
-        <div
-          v-if="!photo.isParticipantUpload"
-          class="flex items-start justify-between gap-4"
+        <label
+          :for="highlightSwitchId(photo.id)"
+          class="flex items-center gap-2 text-sm font-medium text-highlighted dark:text-white"
         >
-          <div class="space-y-1">
-            <label
-              :for="highlightSwitchId(photo.id)"
-              class="text-sm font-medium text-highlighted dark:text-white"
-            >
-              Highlight for participants
-            </label>
-            <p class="text-sm text-muted">
-              Highlighted images appear in the default protected gallery view.
-            </p>
-            <p class="text-xs font-medium uppercase tracking-[0.14em] text-muted">
-              {{ highlightStatusLabel(photo) }}
-            </p>
-          </div>
-
           <UiSwitch
             :id="highlightSwitchId(photo.id)"
             :model-value="photo.isHighlighted === true"
             :disabled="hasPendingMutation"
             @update:model-value="emit('toggleHighlight', Boolean($event))"
           />
-        </div>
+          Highlight
+        </label>
+      </AppTooltip>
 
-        <div class="flex items-start justify-between gap-4">
-          <div class="space-y-1">
-            <label
-              :for="publicVisibilitySwitchId(photo.id)"
-              class="text-sm font-medium text-highlighted dark:text-white"
-            >
-              Show on the public page
-            </label>
-            <p class="text-sm text-muted">
-              Selected images appear in the public Gallery tab for this event.
-            </p>
-            <p class="text-xs font-medium uppercase tracking-[0.14em] text-muted">
-              {{ publicVisibilityStatusLabel(photo) }}
-            </p>
-          </div>
-
+      <AppTooltip text="Everyone can see a public photo on the public page of the event.">
+        <label
+          :for="publicVisibilitySwitchId(photo.id)"
+          class="flex items-center gap-2 text-sm font-medium text-highlighted dark:text-white"
+        >
           <!-- A hidden photo cannot be on the public page. The event team shows it again first. -->
           <UiSwitch
             :id="publicVisibilitySwitchId(photo.id)"
@@ -269,31 +247,33 @@ function highlightStatusLabel(photo: EventPhotoRecord) {
             :disabled="hasPendingMutation || photo.isHidden === true"
             @update:model-value="emit('togglePublicVisibility', Boolean($event))"
           />
-        </div>
+          Public
+        </label>
+      </AppTooltip>
 
-        <div class="flex justify-end gap-2">
-          <AppButton
-            v-if="photo.isParticipantUpload"
-            color="neutral"
-            variant="outline"
-            size="sm"
-            :loading="isTogglingHidden"
-            :disabled="hasPendingMutation"
-            @click.prevent="emit('toggleHidden', !photo.isHidden)"
-          >
-            {{ photo.isHidden ? 'Show' : 'Hide' }}
-          </AppButton>
-          <AppButton
-            color="error"
-            variant="soft"
-            size="sm"
-            :loading="isDeleting"
-            :disabled="hasPendingMutation"
-            @click.prevent="emit('delete')"
-          >
-            Delete
-          </AppButton>
-        </div>
+      <div class="ml-auto flex items-center gap-1">
+        <AppButton
+          v-if="photo.isParticipantUpload"
+          color="neutral"
+          variant="outline"
+          size="sm"
+          :loading="isTogglingHidden"
+          :disabled="hasPendingMutation"
+          @click.prevent="emit('toggleHidden', !photo.isHidden)"
+        >
+          {{ photo.isHidden ? 'Show' : 'Hide' }}
+        </AppButton>
+        <AppButton
+          icon="i-lucide-trash-2"
+          color="error"
+          variant="ghost"
+          size="sm"
+          class="w-8 px-0"
+          aria-label="Delete photo"
+          :loading="isDeleting"
+          :disabled="hasPendingMutation"
+          @click.prevent="emit('delete')"
+        />
       </div>
     </div>
   </article>

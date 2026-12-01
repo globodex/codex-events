@@ -1,11 +1,11 @@
 import type { Page } from '@playwright/test'
 
-import { expect } from '@playwright/test'
+import { devices, expect } from '@playwright/test'
 import { createBdd } from 'playwright-bdd'
 
 import { openBuilderExtra } from '../support/event-builder.ts'
 import { holdBrowserGet } from '../support/hold-browser-get.ts'
-import { parsePersonaKey } from '../support/personas.ts'
+import { getBaseUrl, parsePersonaKey } from '../support/personas.ts'
 import { signInAs } from '../support/session-state.ts'
 
 const { Given, When, Then } = createBdd()
@@ -191,4 +191,22 @@ Then('I should be able to try the photo {string} again', async ({ page }, fileNa
   await expect(photo.getByText('Photo did not load')).toBeVisible()
   await photo.getByRole('button', { name: 'Try again' }).click()
   await expectEventTeamPhotoLoaded(page, fileName)
+})
+
+// A phone has a touch screen. The photo viewer hides its arrows on touch screens, and the gallery
+// shows them there again (`EventGalleryPanel.vue`), so the step opens the gallery in a phone browser.
+Then('the photo viewer of {string} should lead from one photo to the next on a phone', async ({ browser }, eventSlug: string) => {
+  const phoneBrowser = await browser.newContext({ ...devices['iPhone 13'], baseURL: getBaseUrl() })
+  const phone = await phoneBrowser.newPage()
+  const photoNumber = phone.locator('.pswp__counter')
+
+  await signInAs(eventStaffPersona, phone)
+  await phone.goto(`/account/events/${eventSlug}?tab=gallery`)
+  await phone.getByRole('link', { name: 'Open photo' }).first().tap()
+  await expect(photoNumber).toHaveText(/^1 \//)
+
+  await phone.locator('.pswp__button--arrow--next').tap()
+  await expect(photoNumber).toHaveText(/^2 \//)
+
+  await phoneBrowser.close()
 })

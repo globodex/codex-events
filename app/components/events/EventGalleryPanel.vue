@@ -426,9 +426,10 @@ watch(galleryElement, async (gallery, _previous, onCleanup) => {
                 No photos yet. Add the first one.
               </p>
 
+              <!-- `items-start`: a card is as tall as its own photo, also next to a taller one. -->
               <div
                 v-if="group.photos.length > 0"
-                class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+                class="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-3"
               >
                 <EventGalleryPhotoCard
                   v-for="photo in group.photos"
@@ -462,3 +463,14 @@ watch(galleryElement, async (gallery, _previous, onCleanup) => {
     </div>
   </AppCard>
 </template>
+
+<style>
+/*
+ * The photo viewer hides its previous and next arrows on touch screens, where people swipe.
+ * The gallery shows them there too, so a person on a phone sees that there are more photos.
+ * The viewer is added to the end of the page, outside this component, so the rule is not scoped.
+ */
+.pswp--touch .pswp__button--arrow {
+  visibility: visible;
+}
+</style>

@@ -23,6 +23,12 @@ Feature: Participant photos
     When the preview of the photo "team-table.png" fails until the gallery stops asking for it
     Then I should be able to try the photo "team-table.png" again
 
+  @task-528-5
+  Scenario: The photo viewer leads from one photo to the next on a phone
+    Given event staff add the photo "viewer-one.png" to the gallery of "participant-photos-fixture-event"
+    And event staff add the photo "viewer-two.png" to the gallery of "participant-photos-fixture-event"
+    Then the photo viewer of "participant-photos-fixture-event" should lead from one photo to the next on a phone
+
   Scenario: Organizer lets participants add photos in the event builder
     Given I open the event "participant-photos-builder-fixture-event" in the builder as its event admin
     When I let participants add photos to the gallery

@@ -397,8 +397,9 @@ state.
   the participant photo setting. Browser scenarios run on
   dedicated fixture events and cover a participant adding a photo from the
   next step, event staff hiding it, a photo whose preview fails and is
-  requested again, first by the gallery and then with Try again, and an
-  organizer allowing participant photos in the event builder.
+  requested again, first by the gallery and then with Try again, the photo
+  viewer leading from one photo to the next on a phone, and an organizer
+  allowing participant photos in the event builder.
 
 Structured operation coverage uses a fresh generated-schema module and an
 instrumented `z.fromJSONSchema` constructor. It verifies that module import
