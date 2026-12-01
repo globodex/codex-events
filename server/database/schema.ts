@@ -385,6 +385,12 @@ export const eventPhotos = sqliteTable(
     contentType: text('content_type').notNull(),
     width: integer('width').notNull(),
     height: integer('height').notNull(),
+    // When the preview and the full display picture of the photo were stored next to its original
+    // (`photo-stored-variants.ts`). Empty only for a photo from before stored variants, until the
+    // scheduled Worker has made them.
+    variantsStoredAt: text('variants_stored_at'),
+    // The SHA-256 fingerprint of the uploaded file, as 64 hex characters. Empty like `variantsStoredAt`.
+    contentSha256: text('content_sha256'),
     createdAt: createdAtColumn()
   },
   table => [

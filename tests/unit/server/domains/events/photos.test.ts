@@ -15,9 +15,9 @@ import {
   eventPhotoMaxBytes,
   eventPhotoMaxRowsPerInsert,
   eventPhotoObjectKey,
-  publicEventPhotoImageQuerySchema,
-  publicEventPhotoVariants
+  publicEventPhotoImageQuerySchema
 } from '../../../../../server/domains/events/photos'
+import { eventPhotoVariants } from '../../../../../server/domains/events/photo-stored-variants'
 import { createExifJpegBytes } from '../../../../support/backend/exif-image'
 
 const pngSignatureBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
@@ -233,21 +233,21 @@ describe('event photo utilities', () => {
     )
     const privateFullDisplayResponse = await createEventPhotoFullDisplayResponse(event, photoObject)
 
-    expect(publicEventPhotoVariants.original.name).toBe('full-display')
+    expect(eventPhotoVariants.original.name).toBe('full-display')
     expect(transformCalls).toEqual([
       {
-        width: publicEventPhotoVariants.preview.width,
-        height: publicEventPhotoVariants.preview.height,
+        width: eventPhotoVariants.preview.width,
+        height: eventPhotoVariants.preview.height,
         fit: 'scale-down'
       },
       {
-        width: publicEventPhotoVariants.original.width,
-        height: publicEventPhotoVariants.original.height,
+        width: eventPhotoVariants.original.width,
+        height: eventPhotoVariants.original.height,
         fit: 'scale-down'
       },
       {
-        width: publicEventPhotoVariants.original.width,
-        height: publicEventPhotoVariants.original.height,
+        width: eventPhotoVariants.original.width,
+        height: eventPhotoVariants.original.height,
         fit: 'scale-down'
       }
     ])

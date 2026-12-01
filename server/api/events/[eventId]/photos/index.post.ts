@@ -12,11 +12,17 @@ import {
   chunkEventPhotoRowsForInsert,
   getEventPhotoCapturedAt,
   getEventPhotoDimensions,
+  getImagesBinding,
   eventPhotoObjectKey,
   listEventPhotoRecords,
   putEventPhotoObject,
   requireEventPhotoUploadAccess
 } from '#server/domains/events/photos'
+import {
+  eventPhotoContentSha256,
+  eventPhotoStoredVariantObjectKeys,
+  storeEventPhotoVariants
+} from '#server/domains/events/photo-stored-variants'
 import { getEventImagesBucket } from '#server/domains/events/images'
 import { routeIdParamsSchema } from '#server/domains/events'
 import { assertAuthenticatedUploadRateLimit } from '#server/utils/rate-limit'
@@ -26,6 +32,9 @@ import { parseValidatedParams } from '#server/http/validation'
  * Adds photos to the gallery of an event. The people who manage the gallery add photos of the
  * event team. A participant who may add photos adds participant photos. Both go through the
  * same file checks and the same upload rate limit.
+ *
+ * A photo is listed only when its original and its two stored variants (the preview and the full
+ * display picture) are in the bucket. An upload that fails takes all of its files out again.
  */
 export default defineApiHandler(async (h3Event) => {
   const { eventId } = parseValidatedParams(h3Event, routeIdParamsSchema)
@@ -54,6 +63,7 @@ export default defineApiHandler(async (h3Event) => {
     width: number
     height: number
     capturedAt: string | null
+    contentSha256: string
   }> = []
 
   for (const part of fileParts) {
@@ -63,7 +73,8 @@ export default defineApiHandler(async (h3Event) => {
     preparedFiles.push({
       ...validFile,
       ...dimensions,
-      capturedAt: getEventPhotoCapturedAt(validFile.data)
+      capturedAt: getEventPhotoCapturedAt(validFile.data),
+      contentSha256: await eventPhotoContentSha256(validFile.data)
     })
   }
 
@@ -84,20 +95,25 @@ export default defineApiHandler(async (h3Event) => {
       contentType: file.contentType,
       width: file.width,
       height: file.height,
+      variantsStoredAt: uploadedAt,
+      contentSha256: file.contentSha256,
       createdAt: file.capturedAt ?? uploadedAt
     }
   })
 
+  const bucket = getEventImagesBucket(h3Event)
+  const images = getImagesBinding(h3Event)
   const stagedKeys: string[] = []
   let submitted = false
   try {
     for (const [index, row] of createdRows.entries()) {
       const file = preparedFiles[index]!
-      stagedKeys.push(row.objectKey)
+      stagedKeys.push(row.objectKey, ...eventPhotoStoredVariantObjectKeys(row.objectKey))
       await putEventPhotoObject(h3Event, row.objectKey, {
         contentType: file.contentType,
         data: file.data
       })
+      await storeEventPhotoVariants({ images, bucket, objectKey: row.objectKey, data: file.data })
     }
 
     // One D1 transaction covers every chunk. The quota trigger sees every preceding row.
@@ -113,7 +129,6 @@ export default defineApiHandler(async (h3Event) => {
       columns: { id: true }, where: eq(eventPhotos.id, createdRows[0]!.id)
     })
     if (!committed) {
-      const bucket = getEventImagesBucket(h3Event)
       await Promise.all(stagedKeys.map(key => bucket.delete(key)))
       throw error
     }

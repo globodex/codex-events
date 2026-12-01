@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
 
@@ -458,6 +460,30 @@ describe('TASK-451 participant photos', () => {
     }
   })
 
+  test('stores a preview and a full display picture next to the original and records the fingerprint of the file', async () => {
+    const context = await createContext()
+    const transform = vi.fn(() => ({
+      output: async () => ({
+        response: () => new Response(new Uint8Array([1, 2, 3])),
+        contentType: () => 'image/webp'
+      })
+    }))
+    vi.spyOn(imagesBinding, 'input').mockImplementation(() => ({ transform }))
+
+    expect((await uploadPhotos(context, 'staff')).status).toBe(200)
+
+    const [photo] = await readStoredPhotos(context)
+    expect(await context.bucket.get(photo!.objectKey!)).toBeTruthy()
+    expect(await context.bucket.get(`${photo!.objectKey}.preview.webp`)).toBeTruthy()
+    expect(await context.bucket.get(`${photo!.objectKey}.full-display.webp`)).toBeTruthy()
+    expect(transform.mock.calls).toEqual(expect.arrayContaining([
+      [{ width: 720, height: 720, fit: 'scale-down' }],
+      [{ width: 2400, height: 2400, fit: 'scale-down' }]
+    ]))
+    expect(photo!.variantsStoredAt).toEqual(expect.any(String))
+    expect(photo!.contentSha256).toBe(createHash('sha256').update(pngBytes).digest('hex'))
+  })
+
   test('rolls back every chunk and deletes staged files when another upload takes the last space', async () => {
     const context = await createContext()
     await addApplication(context, checkedIn)
@@ -472,7 +498,8 @@ describe('TASK-451 participant photos', () => {
     expect(response.status).toBe(409)
     expect(await response.json()).toMatchObject({ error: { code: 'event_photo_participant_limit_reached' } })
     expect(await readStoredPhotos(context)).toHaveLength(13)
-    expect(cleanup).toHaveBeenCalledTimes(8)
+    // Every photo of the upload had three files staged: the original and its two stored variants.
+    expect(cleanup).toHaveBeenCalledTimes(8 * 3)
     for (const [key] of cleanup.mock.calls) expect(await context.bucket.get(key)).toBeNull()
     expect(await context.bucket.get('events/event_1/photos/concurrent/fixture')).toBeTruthy()
   })
@@ -494,7 +521,7 @@ describe('TASK-451 participant photos', () => {
     expect(response.status).toBe(committed ? 200 : 500)
     const rows = await readStoredPhotos(context)
     expect(rows).toHaveLength(committed ? 2 : 0)
-    expect(cleanup).toHaveBeenCalledTimes(committed ? 0 : 2)
+    expect(cleanup).toHaveBeenCalledTimes(committed ? 0 : 2 * 3)
     for (const row of rows) expect(await context.bucket.get(row.objectKey!)).toBeTruthy()
     for (const [key] of cleanup.mock.calls) expect(await context.bucket.get(key)).toBeNull()
   })

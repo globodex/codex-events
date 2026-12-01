@@ -96,6 +96,23 @@ describe('managed media cleanup queue', () => {
     expect(eventImages.delete).not.toHaveBeenCalled()
   })
 
+  test('removes the stored variants of a gallery photo together with its original', async () => {
+    const eventImages = { delete: vi.fn(async () => undefined) }
+    const objectKey = 'events/event_1/photos/photo_1/object_1'
+    const message = createMessage(buildManagedMediaCleanupQueueMessage({ kind: 'event_photo', objectKey }))
+
+    const outcome = await processManagedMediaCleanupQueueMessage(message, {
+      cloudflareEnv: { EVENT_IMAGES: eventImages }
+    })
+
+    expect(outcome).toMatchObject({ action: 'ack', reason: 'object_deleted' })
+    expect(eventImages.delete.mock.calls).toEqual([
+      [objectKey],
+      [`${objectKey}.preview.webp`],
+      [`${objectKey}.full-display.webp`]
+    ])
+  })
+
   test('acknowledges invalid messages and retries transient cleanup failures', async () => {
     const invalidMessage = createMessage({
       kind: 'profile_icon',

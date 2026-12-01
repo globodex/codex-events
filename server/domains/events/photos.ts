@@ -21,6 +21,7 @@ import {
   publicGalleryPhotoCdnCacheControl
 } from '#shared/http/public-cache-topology'
 import { getEventImagesBucket } from './images'
+import { createImageStream, eventPhotoVariants, isImagesBindingLike } from './photo-stored-variants'
 import {
   getVisibleEventOrThrow,
   routeIdParamsSchema
@@ -95,23 +96,6 @@ export const publicEventPhotoImageQuerySchema = z.object({
   v: z.string().trim().min(1).optional()
 }).strict()
 
-export const publicEventPhotoVariants = {
-  preview: {
-    name: 'preview',
-    width: 720,
-    height: 720,
-    fit: 'scale-down' as const,
-    quality: 82
-  },
-  original: {
-    name: 'full-display',
-    width: 2400,
-    height: 2400,
-    fit: 'scale-down' as const,
-    quality: 88
-  }
-} as const
-
 export const updateEventPhotoPublicVisibilityBodySchema = z.object({
   isPubliclyVisible: z.coerce.boolean()
 })
@@ -124,46 +108,7 @@ export const updateEventPhotoHiddenBodySchema = z.object({
   isHidden: z.boolean()
 })
 
-interface ImagesInfoResultLike {
-  width: number
-  height: number
-}
-
-interface ImagesBindingLike {
-  info: (
-    stream: ReadableStream<Uint8Array>,
-    options?: { encoding?: 'base64' }
-  ) => Promise<ImagesInfoResultLike>
-  input: (
-    stream: ReadableStream<Uint8Array>,
-    options?: { encoding?: 'base64' }
-  ) => {
-    transform: (options: {
-      width?: number
-      height?: number
-      fit?: 'scale-down' | 'contain' | 'pad' | 'squeeze' | 'cover' | 'crop'
-    }) => {
-      output: (options: {
-        format: 'image/webp' | 'image/jpeg' | 'image/png'
-        quality?: number
-      }) => Promise<{
-        response: () => Response
-        contentType: () => string
-      }>
-    }
-  }
-}
-
-function isImagesBindingLike(value: unknown): value is ImagesBindingLike {
-  if (!value || typeof value !== 'object') {
-    return false
-  }
-
-  const candidate = value as Partial<ImagesBindingLike>
-  return typeof candidate.info === 'function' && typeof candidate.input === 'function'
-}
-
-function getImagesBinding(event: H3Event) {
+export function getImagesBinding(event: H3Event) {
   const candidate = event.context.cloudflare?.env?.IMAGES
 
   if (isImagesBindingLike(candidate)) {
@@ -174,15 +119,6 @@ function getImagesBinding(event: H3Event) {
     statusCode: 500,
     code: 'images_binding_missing',
     message: 'The Cloudflare Images binding "IMAGES" is not available on this request.'
-  })
-}
-
-function createImageStream(data: Uint8Array) {
-  return new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.enqueue(data)
-      controller.close()
-    }
   })
 }
 
@@ -1239,7 +1175,7 @@ export function createEventPhotoDownloadResponse(
 async function createTransformedEventPhotoResponse(
   event: H3Event,
   photoObject: EventPhotoObject,
-  variant: (typeof publicEventPhotoVariants)[EventPhotoImageVariant],
+  variant: (typeof eventPhotoVariants)[EventPhotoImageVariant],
   options?: EventPhotoResponseOptions
 ) {
   const transformed = await getImagesBinding(event)
@@ -1285,7 +1221,7 @@ export async function createPublicEventPhotoResponse(
   return createTransformedEventPhotoResponse(
     event,
     photoObject,
-    publicEventPhotoVariants[variant],
+    eventPhotoVariants[variant],
     {
       cacheControl: publicEventCacheControl,
       cdnCacheControl: publicGalleryPhotoCdnCacheControl,
@@ -1301,7 +1237,7 @@ export async function createEventPhotoPreviewResponse(
   return createTransformedEventPhotoResponse(
     event,
     photoObject,
-    publicEventPhotoVariants.preview
+    eventPhotoVariants.preview
   )
 }
 
@@ -1312,6 +1248,6 @@ export async function createEventPhotoFullDisplayResponse(
   return createTransformedEventPhotoResponse(
     event,
     photoObject,
-    publicEventPhotoVariants.original
+    eventPhotoVariants.original
   )
 }

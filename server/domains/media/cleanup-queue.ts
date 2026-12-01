@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { eventPhotoStoredVariantObjectKeys } from '#server/domains/events/photo-stored-variants'
+
 export const defaultManagedMediaCleanupQueueBinding = 'MEDIA_CLEANUP_QUEUE'
 export const defaultManagedMediaCleanupQueueName = 'codex-events-dev-media-cleanup'
 export const defaultManagedMediaCleanupDeadLetterQueueName = 'codex-events-dev-media-cleanup-dlq'
@@ -195,6 +197,13 @@ function getCleanupBucket(
   return isR2BucketLike(bucketCandidate) ? bucketCandidate : null
 }
 
+/** Every R2 object that goes with one cleanup message. A gallery photo also has two stored variants next to its original. */
+function objectKeysToDelete({ kind, objectKey }: ManagedMediaCleanupQueueInput) {
+  return kind === 'event_photo'
+    ? [objectKey, ...eventPhotoStoredVariantObjectKeys(objectKey)]
+    : [objectKey]
+}
+
 export type ManagedMediaCleanupQueueMessageOutcome = {
   messageId: string
   action: 'ack' | 'retry'
@@ -235,7 +244,7 @@ export async function processManagedMediaCleanupQueueMessage(
   }
 
   try {
-    await bucket.delete(parsedMessage.objectKey)
+    await Promise.all(objectKeysToDelete(parsedMessage).map(key => bucket.delete(key)))
     message.ack()
 
     return {

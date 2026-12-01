@@ -268,7 +268,7 @@ state.
   Race tests cover relinking, disabling the list,
   overlapping imports, newer webhooks, stale reconciliation, and email conflicts during
   registration, restore, profile updates, and admin backfill.
-- Account-page tests compare participant, staff, event-admin, and platform-admin track fields in Overview and its shell. MCP tests request Agenda with and without its shell. Gallery tests exercise hidden-event access and verify that a failed upload rolls back every chunk and deletes its staged objects.
+- Account-page tests compare participant, staff, event-admin, and platform-admin track fields in Overview and its shell. MCP tests request Agenda with and without its shell. Gallery tests exercise hidden-event access and verify that an upload stores the preview and the full display picture next to the original and records the fingerprint of the file, and that a failed upload rolls back every chunk and deletes its staged objects, the stored variants included. Tests of the stored variants cover the scheduled run for photos from before stored variants: both variants and the fingerprint, a failed photo that a later run takes again, the time limit of a run, and a photo that is removed while its variants are made. A cleanup test verifies that the stored variants of a removed photo go with its original.
 - Participant list coverage includes the newest 100 registrations with the
   total of the whole event, search by participant name, account email, and
   Luma email for a registration outside those 100, a match that ignores letter

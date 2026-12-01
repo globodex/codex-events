@@ -319,6 +319,8 @@ It describes the intended persistent model at the level of entities, key fields,
 - `content_type`
 - `width`
 - `height`
+- `variants_stored_at`
+- `content_sha256`
 - `created_at`
 
 ### Constraints
@@ -332,6 +334,8 @@ It describes the intended persistent model at the level of entities, key fields,
 - Each row records one protected gallery photo for an event.
 - `object_key` points to the current immutable private R2 object. `image_revision` increments whenever the photo's public visibility or active object pointer changes. Replaced or removed objects are recorded as `event_photo` cleanup intents in the managed-media outbox.
 - `file_name` is optional because the upload can succeed even when the client omits a stable file name.
+- `variants_stored_at` records when the two stored variants of the photo were written: a preview of at most 720px and a full display picture of at most 2400px, both WebP. They are R2 objects next to the original, under `object_key` plus `.preview.webp` and `.full-display.webp`. An upload stores them before it creates the row. The value is empty only for a photo from before stored variants; the scheduled Worker makes the variants of such photos, 200 or fewer per run, and a photo that fails stays empty and is taken again by a later run.
+- `content_sha256` is the SHA-256 fingerprint of the uploaded file as 64 hex characters. It is recorded together with `variants_stored_at`.
 - `created_at` stores the image creation time when the upload can read it from image metadata, otherwise the upload time.
 - `is_publicly_visible` controls whether a gallery photo appears in the public event Gallery tab.
 - `is_highlighted` controls whether a photo of the event team appears in the highlighted account-scoped gallery view. Participant photos are listed in their own section in every view, whatever the value.
