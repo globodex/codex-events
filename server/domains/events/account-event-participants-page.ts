@@ -50,7 +50,7 @@ const newestRegistrationFirst = [
  * Counts for the whole event, whatever the list shows or searches. Registrations of event staff
  * are left out, as in the list.
  */
-async function getParticipantApplicationCounts(
+export async function getParticipantApplicationCounts(
   database: AppDatabase,
   eventId: string
 ) {
@@ -105,6 +105,22 @@ async function getChallengeChoiceCounts(
   const chosenTotal = entries.reduce((total, entry) => total + entry.count, 0)
 
   return { entries, withoutChoice: approvedTotal - chosenTotal }
+}
+
+/** Reads only the fields needed for aggregate reporting, not participant identities. */
+export function listApprovedParticipantReportingFields(database: AppDatabase, eventId: string) {
+  return database
+    .select({
+      answersJson: userApplications.registrationAnswersJson,
+      aiKnowledge: sql<string | null>`json_extract(${userApplications.registrationDetailsJson}, '$.aiKnowledgeLevel')`,
+      challengeId: userApplications.selectedChallengeId,
+      trackId: userApplications.selectedTrackId,
+      checkedIn: sql<boolean>`case when ${effectivelyCheckedInCondition()} then 1 else 0 end`.mapWith(Boolean)
+    })
+    .from(userApplications)
+    .innerJoin(users, eq(users.id, userApplications.userId))
+    .leftJoin(eventRoleAssignments, eventStaffRoleOfApplicant(eventId))
+    .where(and(isParticipantRegistration(eventId), eq(userApplications.status, 'approved')))
 }
 
 const participantApplicationProjection = {

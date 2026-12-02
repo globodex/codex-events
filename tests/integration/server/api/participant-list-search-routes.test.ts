@@ -1,5 +1,7 @@
+import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
+import participantTotalsHandler from '../../../../server/api/account/events/[slug]/participants/totals.csv.get'
 import participantsPageGetHandler from '../../../../server/api/account/events/[slug]/participants.get'
 import {
   eventRoleAssignments,
@@ -48,7 +50,8 @@ describe('TASK-462 participant list of a large event', () => {
   async function createContext() {
     const harness = createApiRouteTestHarness({
       routes: [
-        { method: 'get', path: '/api/account/events/:slug/participants', handler: participantsPageGetHandler }
+        { method: 'get', path: '/api/account/events/:slug/participants', handler: participantsPageGetHandler },
+        { method: 'get', path: '/api/account/events/:slug/participants/totals.csv', handler: participantTotalsHandler }
       ],
       sessionUser: sessionFor('staff')
     })
@@ -131,6 +134,61 @@ describe('TASK-462 participant list of a large event', () => {
       ...application
     })
   }
+
+  test('downloads event-wide aggregates only for organizers', async () => {
+    const harness = await createContext()
+    const url = '/api/account/events/build-day/participants/totals.csv?participantSearch=nobody'
+    await harness.database.insert(eventRoleAssignments).values({
+      id: 'report_admin', eventId: 'event_1', userId: 'eventadmin', role: 'event_admin'
+    })
+    await harness.database.update(events).set({
+      registrationQuestionsJson: JSON.stringify([
+        { id: 'affiliation', prompt: 'Affiliation', type: 'multiple_choice', required: false, options: ['TU Wien', 'Exchange student', 'No partner university'] },
+        { id: 'note', prompt: 'Your note', type: 'long_text', required: false, options: [] },
+        { id: 'formula', prompt: '=Formula', type: 'single_choice', required: false, options: ['@Option', 'Other, "choice"'] }
+      ])
+    }).where(eq(events.id, 'event_1'))
+    await addOldRegistration(harness, { id: 'first-respondent' }, {
+      checkInOverrideStatus: 'joined',
+      registrationAnswersJson: JSON.stringify([
+        { questionId: 'affiliation', prompt: 'Affiliation', value: ['TU Wien', 'TU Wien', 'Exchange student'] },
+        { questionId: 'note', prompt: 'Your note', value: 'Private free-text answer' },
+        { questionId: 'formula', prompt: '=Formula', value: '@Option' }
+      ])
+    })
+    await addOldRegistration(harness, { id: 'second-respondent' }, {
+      checkedInAt,
+      checkInOverrideStatus: 'not_joined',
+      registrationAnswersJson: JSON.stringify([
+        { questionId: 'affiliation', prompt: 'Affiliation', value: ['No partner university'] }
+      ])
+    })
+    await addOldRegistration(harness, { id: 'other-event-respondent' }, { eventId: 'event_2' })
+    await addOldRegistration(harness, { id: 'deleted-respondent', deletedAt: checkedInAt })
+    await addOldRegistration(harness, { id: 'pending-respondent' }, { status: 'submitted' })
+
+    for (const actor of ['staff', 'otherstaff', 'crowd001']) {
+      stubAuth0Session(sessionFor(actor))
+      expect((await harness.request(url)).status).toBe(403)
+    }
+    stubAuth0Session(sessionFor('eventadmin'))
+    const response = await harness.request(url)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    expect(response.headers.get('content-disposition')).toContain('build-day-participant-totals.csv')
+    const csv = await response.text()
+    expect(csv).toContain('"Registration status","All registrations",108,1')
+    expect(csv).toContain('"Registration status","Approved",107,1')
+    expect(csv).toContain('"Affiliation","Respondents",2,1')
+    expect(csv).toContain('"Affiliation","TU Wien",1,1')
+    expect(csv).toContain('"Affiliation","Exchange student",1,1')
+    expect(csv).toContain('"Affiliation","No partner university",1,0')
+    expect(csv).toContain('"Affiliation","Not answered / no current choice",105,0')
+    expect(csv).toContain('"Your note","Answered",1,1')
+    expect(csv).toContain(`"'=Formula","'@Option",1,1`)
+    expect(csv).toContain('"Other, ""choice"""')
+    expect(csv).not.toMatch(/Private free-text answer|first-respondent|@example.com/)
+  })
 
   /**
    * Requests the participant list of `build-day` as the given user, with an optional search text

@@ -1785,6 +1785,18 @@ async function runLifecycleAction() {
         v-if="showParticipantsSection"
         class="space-y-4"
       >
+        <div class="flex justify-end">
+          <AppButton
+            :to="`/api/account/events/${encodeURIComponent(props.eventSlug)}/participants/totals.csv`"
+            external
+            download
+            label="Download totals (CSV)"
+            icon="i-lucide-download"
+            color="neutral"
+            variant="outline"
+          />
+        </div>
+
         <LazyAccountEventParticipantsPanel
           v-model:search="participantSearch"
           :event-id="eventId"

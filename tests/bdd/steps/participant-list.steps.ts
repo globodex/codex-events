@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+
 import type { Page } from '@playwright/test'
 
 import { expect } from '@playwright/test'
@@ -148,4 +150,22 @@ Then('the participant {string} should be listed', async ({ page }, participantNa
 Then('the participant list should offer no more registrations', async ({ page }) => {
   await expect(page.getByTestId('participant-list-load-more')).toHaveCount(0)
   await expect(page.getByText('Showing the newest', { exact: false })).toHaveCount(0)
+})
+
+Given('I open the participant list of event {string} as a platform admin', async ({ page }, eventSlug: string) => {
+  await signInAs('platform_admin', page)
+  await Promise.all([
+    participantListLoaded(page),
+    page.goto(`/account/events/${eventSlug}?tab=participants`)
+  ])
+})
+
+Then('I can download a CSV with {int} approved participants', async ({ page }, approved: number) => {
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('link', { name: 'Download totals (CSV)' }).click()
+  ])
+  expect(download.suggestedFilename()).toBe('large-participant-list-fixture-event-participant-totals.csv')
+  expect(await readFile(await download.path(), 'utf8'))
+    .toContain(`"Registration status","Approved",${approved},0`)
 })

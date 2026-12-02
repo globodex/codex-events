@@ -9,3 +9,8 @@ Feature: Participant list of a large event
     When I load more registrations
     Then the participant "Crowd Participant 001" should be listed
     And the participant list should offer no more registrations
+
+  @task-530
+  Scenario: Organizer downloads totals for the whole event
+    Given I open the participant list of event "large-participant-list-fixture-event" as a platform admin
+    Then I can download a CSV with 105 approved participants

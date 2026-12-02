@@ -33,6 +33,7 @@ export const mcpEligibilityManifest = [
   { route: 'account/events/[slug]/judging/assignments/[assignmentId].get.ts', disposition: 'include' },
   { route: 'account/events/[slug]/operations.get.ts', disposition: 'include' },
   { route: 'account/events/[slug]/participants.get.ts', disposition: 'include' },
+  { route: 'account/events/[slug]/participants/totals.csv.get.ts', disposition: 'exclude', reason: 'raw_binary_transfer' },
   { route: 'account/events/[slug]/prizes.get.ts', disposition: 'include' },
   { route: 'account/events/[slug]/program.get.ts', disposition: 'include' },
   { route: 'account/events/[slug]/rosters.get.ts', disposition: 'include' },
