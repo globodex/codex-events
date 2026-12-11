@@ -287,8 +287,8 @@ function downloadQrSvg() {
                 {{ preview.newCount }} new · {{ preview.eligibleCount - preview.newCount }} already eligible
               </h4>
               <p class="text-sm text-muted">
-                {{ preview.parsedRowCount }} rows · {{ preview.parsedRowCount - preview.checkedInRowCount }} skipped ·
-                {{ preview.checkedInRowCount - preview.eligibleCount }} duplicates
+                Rows {{ preview.parsedRowCount }} · Skipped {{ preview.parsedRowCount - preview.checkedInRowCount }} ·
+                Duplicates {{ preview.checkedInRowCount - preview.eligibleCount }}
               </p>
             </div>
             <AppAlert

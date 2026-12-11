@@ -127,7 +127,7 @@ Then('I should see the attendee claiming QR settings', async ({ page }) => {
     ].join('\n'))
   })
   await expect(inlinePanel.getByText('1 new · 0 already eligible')).toBeVisible()
-  await expect(inlinePanel.getByText('2 rows · 1 skipped · 0 duplicates')).toBeVisible()
+  await expect(inlinePanel.getByText('Rows 2 · Skipped 1 · Duplicates 0')).toBeVisible()
   await expect(inlinePanel.getByRole('button', { name: 'Import and email' })).toBeEnabled()
   await inlinePanel.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(inlinePanel.getByRole('button', { name: 'Import attendees CSV' })).toBeEnabled()
