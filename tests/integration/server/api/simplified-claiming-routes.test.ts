@@ -22,6 +22,10 @@ import {
   userApplications,
   users
 } from '../../../../server/database/schema'
+import { mergeSimplifiedClaimingAttendees } from '../../../../server/domains/credits/simplified-claiming'
+import { deliverClaimInvitations, recoverClaimInvitations } from '../../../../server/domains/credits/claim-invitations'
+import { processApplicationReviewEmailQueueMessage } from '../../../../server/domains/applications/review-email-queue'
+import type { OutboundEmailMessage } from '../../../../server/utils/outbound-email'
 import { simplifiedClaimingRateLimitBindingName } from '../../../../server/utils/rate-limit'
 import { createApiRouteTestHarness } from '../../../support/backend/api-route'
 import { stubAuth0Session } from '../../../support/backend/runtime'
@@ -168,6 +172,122 @@ describe('TASK-420 simplified attendee claiming routes', () => {
     method: 'POST', body: JSON.stringify({ lumaEmail: 'guest@example.com' })
   })
 
+  async function guestUpload(harness: ReturnType<typeof createApiRouteTestHarness>, action: string) {
+    const body = new FormData()
+    body.append('action', action)
+    body.append('file', new Blob([[
+      'email,first_name,last_name,approval_status,checked_in_at,other',
+      'guest@example.com,Guest,User,approved,2026-07-09T12:00:00Z,private',
+      'account@example.com,Ada,User,approved,2026-07-09T12:00:00Z,private',
+      'ACCOUNT@example.com,Ada,User,approved,2026-07-09T12:00:00Z,private',
+      'absent@example.com,No,Show,approved,,private',
+      'wait@example.com,On,Waitlist,waitlist,2026-07-09T12:00:00Z,private'
+    ].join('\n')]), 'luma.csv')
+    return harness.request('/api/events/meetup/simplified-claiming/attendees/import', { method: 'POST', body })
+  }
+
+  test('previews without saving, invites only new check-ins once, and consumes the invitation on claim', async () => {
+    const { harness, queueSend } = await createContext()
+    const preview = await guestUpload(harness, 'preview')
+    expect(await preview.json()).toMatchObject({ data: {
+      parsedRowCount: 5, checkedInRowCount: 3, eligibleCount: 2, newCount: 1, canEmail: true, availableSets: 1
+    } })
+    expect(await harness.database.select().from(eventAttendeeEligibilities)).toHaveLength(1)
+    expect(queueSend).not.toHaveBeenCalled()
+    const results = await Promise.all(['import_and_email', 'import_and_email'].map(async action =>
+      (await (await guestUpload(harness, action)).json()).data.invitationCount))
+    expect(results.sort()).toEqual([0, 1])
+    expect(queueSend).toHaveBeenCalledTimes(1)
+    const body = queueSend.mock.calls[0]![0]
+    expect(body).toEqual({ notificationType: 'simplified_claim_invitations', eventId: 'meetup' })
+    const send = vi.fn(async (_email: OutboundEmailMessage) => ({ messageId: 'delivered' }))
+    const worker = {
+      database: harness.database,
+      runtimeConfig: { auth0: { appBaseUrl: 'https://test.example.com' }, outboundEmail: { fromEmail: 'host@example.com' } },
+      cloudflareEnv: { EMAIL: { send }, APPLICATION_REVIEW_EMAIL_QUEUE: { send: queueSend } }
+    }
+    const message = { id: 'm', attempts: 1, ack: vi.fn(), retry: vi.fn(), body }
+    const process = () => processApplicationReviewEmailQueueMessage(message, {
+      deliverInvitations: eventId => deliverClaimInvitations(worker, eventId)
+    })
+    await Promise.all([process(), process()])
+    expect(message.retry).not.toHaveBeenCalled()
+    expect(send).toHaveBeenCalledTimes(1)
+    const email = send.mock.calls[0]![0]
+    expect(email.to).toBe('account@example.com')
+    expect(email.html).toContain('https://test.example.com/events/vienna-meetup/redeem#invite=')
+    const invitation = email.text!.match(/#invite=([\w-]+)/)![1]!
+    expect(JSON.stringify(await harness.database.select().from(eventAttendeeEligibilities))).not.toContain(invitation)
+    const claim = (token: string) => harness.request('/api/events/slug/vienna-meetup/simplified-claim/actions/redeem', {
+      method: 'POST', body: JSON.stringify({ invitation: token })
+    })
+    expect((await claim(crypto.randomUUID())).status).toBe(409)
+    expect((await claim(invitation)).status).toBe(200)
+    expect((await claim(invitation)).status).toBe(200)
+    expect((await harness.database.query.eventAttendeeEligibilities.findFirst({
+      where: eq(eventAttendeeEligibilities.normalizedEmail, 'account@example.com')
+    }))!.invitationHash).toBeNull()
+    await recoverClaimInvitations(worker)
+    expect(queueSend).toHaveBeenCalledTimes(2)
+    expect(queueSend.mock.calls[1]![0]).toMatchObject({ notificationType: 'simplified_claim_receipt' })
+    await harness.database.insert(users).values({ id: 'other', auth0Subject: 'auth0|other', email: 'other@example.com', displayName: 'Other' })
+    stubAuth0Session({ sub: 'auth0|other', email: 'other@example.com' })
+    expect((await claim(invitation)).status).toBe(409)
+  })
+
+  test('recovers unsent invitations in batches and stops delivery outside the claim window', async () => {
+    const { harness, queueSend } = await createContext()
+    const { database } = harness
+    const send = vi.fn(async (_email: OutboundEmailMessage) => ({ messageId: 'sent' }))
+      .mockRejectedValueOnce(new Error('Connection interrupted'))
+    const worker = {
+      database,
+      runtimeConfig: { auth0: { appBaseUrl: 'https://test.example.com' }, outboundEmail: { fromEmail: 'host@example.com' } },
+      cloudflareEnv: { EMAIL: { send }, APPLICATION_REVIEW_EMAIL_QUEUE: { send: queueSend } }
+    }
+    const rows = Array.from({ length: 21 }, (_, index) => ({
+      normalizedEmail: `guest-${index}@example.com`, firstName: null, familyName: null
+    }))
+    await mergeSimplifiedClaimingAttendees(database, 'meetup', rows, true)
+    await recoverClaimInvitations(worker)
+    expect(queueSend).toHaveBeenCalledTimes(1)
+    await deliverClaimInvitations(worker, 'meetup')
+    expect(queueSend).toHaveBeenCalledTimes(2)
+    expect(send).toHaveBeenCalledTimes(20)
+    await deliverClaimInvitations(worker, 'meetup')
+    expect(send).toHaveBeenCalledTimes(21)
+    const retryEmail = send.mock.calls[0]![0].to
+    await database.update(eventAttendeeEligibilities).set({ invitationDueAt: '2025-01-01T00:00:00Z' })
+      .where(eq(eventAttendeeEligibilities.normalizedEmail, String(retryEmail)))
+    await database.update(events).set({ state: 'draft' }).where(eq(events.id, 'meetup'))
+    expect((await guestUpload(harness, 'import_and_email')).status).toBe(409)
+    await deliverClaimInvitations(worker, 'meetup')
+    expect(send).toHaveBeenCalledTimes(21)
+    await database.update(events).set({ state: 'registration_open' }).where(eq(events.id, 'meetup'))
+    await deliverClaimInvitations(worker, 'meetup')
+    expect(send).toHaveBeenCalledTimes(22)
+    expect(send.mock.calls[21]![0].to).toBe(retryEmail)
+    await recoverClaimInvitations(worker)
+    expect(queueSend).toHaveBeenCalledTimes(2)
+  })
+
+  test('matches only verified account email and preserves the option to enter another address', async () => {
+    const { harness, queueSend } = await createContext()
+    const read = async (email: string, verified: boolean) => {
+      stubAuth0Session({ sub: 'auth0|participant', email, email_verified: verified })
+      return (await (await harness.request('/api/events/slug/vienna-meetup/simplified-claim')).json()).data
+    }
+    expect(await read('account@example.com', true)).toMatchObject({ matched: false })
+    expect((await guestUpload(harness, 'import')).status).toBe(200)
+    expect(await read('account@example.com', false)).toMatchObject({ matched: false, lumaEmail: 'guest@example.com' })
+    expect(await read('guest@example.com', true)).toMatchObject({ matched: false })
+    expect(await read('ACCOUNT@example.com', true)).toMatchObject({ matched: true, lumaEmail: 'account@example.com' })
+    expect((await guestUpload(harness, 'import_and_email')).status).toBe(200)
+    expect(queueSend).not.toHaveBeenCalled()
+    expect((await redeem(harness)).status).toBe(200)
+    expect((await harness.database.query.eventCreditCodes.findFirst())!.claimedAttendeeEligibilityId).toBe('eligibility')
+  })
+
   test('assigns links and codes together, emails all three once, and keeps repeat assignments', async () => {
     const { harness, queueSend } = await createContext()
     await addGiveaway(harness, 'api', 'API-CODE')
@@ -175,10 +295,18 @@ describe('TASK-420 simplified attendee claiming routes', () => {
     const responses = await Promise.all([redeem(harness), redeem(harness)])
     for (const response of responses) {
       expect(response.status).toBe(200)
-      expect(await response.json()).toMatchObject({ data: { redirectUrl: 'https://chatgpt.com/coupon/example' } })
+      expect(await response.json()).toMatchObject({ data: {
+        redirectUrl: null,
+        giveaways: expect.arrayContaining([
+          expect.objectContaining({ name: 'Codex credit', value: 'https://chatgpt.com/coupon/example' }),
+          expect.objectContaining({ name: 'api', value: 'API-CODE' }),
+          expect.objectContaining({ name: 'partner', value: 'https://partner.example/claim' })
+        ])
+      } })
     }
     expect(queueSend).toHaveBeenCalledTimes(1)
-    expect(queueSend.mock.calls[0]![0]).toMatchObject({
+    const receipt = queueSend.mock.calls[0]![0]
+    expect(receipt).toMatchObject({
       recipientEmail: 'account@example.com',
       giveaways: expect.arrayContaining([
         expect.objectContaining({ value: 'API-CODE', name: 'api' }),
@@ -190,6 +318,10 @@ describe('TASK-420 simplified attendee claiming routes', () => {
     expect(claimed).toHaveLength(3)
     expect(claimed.every(code => code.claimedByUserId === 'participant' && code.claimedAttendeeEligibilityId === 'eligibility')).toBe(true)
     expect(new Set(claimed.map(code => code.claimedAt)).size).toBe(1)
+    const repeat = await harness.request('/api/events/slug/vienna-meetup/simplified-claim')
+    const { data } = await repeat.json()
+    expect(data.giveaways).toEqual(receipt.giveaways)
+    expect(data.giveaways[0].name).toBe('Codex credit')
     await addGiveaway(harness, 'late', 'LATE-CODE')
     expect((await redeem(harness)).status).toBe(200)
     expect(queueSend).toHaveBeenCalledTimes(1)
@@ -389,10 +521,11 @@ describe('TASK-420 simplified attendee claiming routes', () => {
     expect(queueSend).toHaveBeenCalledTimes(1)
 
     const lateAttendeeForm = new FormData()
+    lateAttendeeForm.append('action', 'import')
     lateAttendeeForm.append('file', new Blob([[
-      'email,first_name,last_name,approval_status',
-      'late@example.com,Grace,Hopper,approved',
-      'LATE@example.com,Rear,Admiral,approved'
+      'email,first_name,last_name,approval_status,checked_in_at',
+      'late@example.com,Grace,Hopper,approved,2026-07-09T12:00:00Z',
+      'LATE@example.com,Rear,Admiral,approved,2026-07-09T12:00:00Z'
     ].join('\n')], { type: 'text/csv' }), 'late-guests.csv')
     const lateAttendeeImport = await harness.request('/api/events/meetup/simplified-claiming/attendees/import', {
       method: 'POST',
@@ -718,11 +851,12 @@ describe('TASK-420 simplified attendee claiming routes', () => {
     })
 
     const importForm = new FormData()
+    importForm.append('action', 'import')
     importForm.append('file', new Blob([[
-      'guest_id,email,first_name,last_name,approval_status,phone_number',
-      'guest-1,approved@example.com,Ada,Lovelace,approved,+43123',
-      'guest-2,APPROVED@example.com,Augusta,King,approved,+43124',
-      'guest-3,pending@example.com,Grace,Hopper,pending,+43456'
+      'guest_id,email,first_name,last_name,approval_status,phone_number,checked_in_at',
+      'guest-1,approved@example.com,Ada,Lovelace,approved,+43123,2026-07-09T12:00:00Z',
+      'guest-2,APPROVED@example.com,Augusta,King,approved,+43124,2026-07-09T12:00:00Z',
+      'guest-3,pending@example.com,Grace,Hopper,pending,+43456,2026-07-09T12:00:00Z'
     ].join('\n')], { type: 'text/csv' }), 'guests.csv')
     const importResponse = await harness.request('/api/events/admin-meetup/simplified-claiming/attendees/import', {
       method: 'POST',
@@ -781,11 +915,12 @@ describe('TASK-420 simplified attendee claiming routes', () => {
     expect(await harness.database.select().from(eventCreditCodes)).toHaveLength(125)
 
     const laterAttendeeForm = new FormData()
+    laterAttendeeForm.append('action', 'import')
     laterAttendeeForm.append('file', new Blob([[
-      'email,first_name,last_name,approval_status',
-      'approved@example.com,Ada,Byron,approved',
-      'new@example.com,Grace,Hopper,approved',
-      'NEW@example.com,Rear,Admiral,approved'
+      'email,first_name,last_name,approval_status,checked_in_at',
+      'approved@example.com,Ada,Byron,approved,2026-07-09T12:00:00Z',
+      'new@example.com,Grace,Hopper,approved,2026-07-09T12:00:00Z',
+      'NEW@example.com,Rear,Admiral,approved,2026-07-09T12:00:00Z'
     ].join('\n')], { type: 'text/csv' }), 'later-guests.csv')
     const laterAttendeeImport = await harness.request('/api/events/admin-meetup/simplified-claiming/attendees/import', {
       method: 'POST',

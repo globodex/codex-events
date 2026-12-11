@@ -1,7 +1,10 @@
+import { and, eq, notExists } from 'drizzle-orm'
+import { eventAttendeeEligibilities, eventCreditCodes } from '#server/database/schema'
 import { requirePlatformActor } from '#server/auth/actor'
 import { getDatabase } from '#server/database/client'
 import {
   getSimplifiedClaimingSummary,
+  normalizeLumaEmail,
   readSimplifiedClaims,
   simplifiedClaimResult
 } from '#server/domains/credits/simplified-claiming'
@@ -60,10 +63,22 @@ export const applicationOperation = defineStructuredRouteOperation({
     })
   }
 
+  const email = normalizeLumaEmail(actor.sessionUser.email ?? '')
+  const verified = actor.sessionUser.email_verified === true && email && email === normalizeLumaEmail(actor.platformUser.email ?? '')
+  const matched = verified && await database.select({ id: eventAttendeeEligibilities.id })
+    .from(eventAttendeeEligibilities)
+    .where(and(
+      eq(eventAttendeeEligibilities.eventId, event.id),
+      eq(eventAttendeeEligibilities.normalizedEmail, email),
+      notExists(database.select({ id: eventCreditCodes.id }).from(eventCreditCodes)
+        .where(eq(eventCreditCodes.claimedAttendeeEligibilityId, eventAttendeeEligibilities.id)))
+    )).get()
+
   return apiData({
     status: 'ready' as const,
     eventName: event.name,
-    lumaEmail: actor.platformUser.lumaEmail
+    matched: Boolean(matched),
+    lumaEmail: matched ? email : actor.platformUser.lumaEmail
   })
 })
 

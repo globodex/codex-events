@@ -21,6 +21,7 @@ const explicitNonHttpImporters = new Map<string, Set<string>>([
   ['server/plugins/application-luma-sync-queue.ts', new Set(['createNonHttpDatabase', 'resolveNonHttpD1Binding'])],
   ['server/plugins/event-outcome-email-queue.ts', new Set(['createNonHttpDatabase', 'resolveNonHttpD1Binding'])],
   ['server/plugins/media-cleanup-queue.ts', new Set(['createNonHttpDatabase', 'resolveNonHttpD1Binding'])],
+  ['server/plugins/application-review-email-queue.ts', new Set(['createNonHttpDatabase', 'resolveNonHttpD1Binding'])],
   ['server/plugins/talk-proposal-decision-email-queue.ts', new Set(['createNonHttpDatabase', 'resolveNonHttpD1Binding'])]
 ])
 

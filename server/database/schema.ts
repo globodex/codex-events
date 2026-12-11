@@ -668,6 +668,9 @@ export const eventAttendeeEligibilities = sqliteTable(
     normalizedEmail: text('normalized_email').notNull(),
     firstName: text('first_name'),
     familyName: text('family_name'),
+    invitationDueAt: text('invitation_due_at'),
+    invitationHash: text('invitation_hash'),
+    invitationSentAt: text('invitation_sent_at'),
     createdAt: createdAtColumn(),
     updatedAt: updatedAtColumn()
   },
@@ -676,6 +679,8 @@ export const eventAttendeeEligibilities = sqliteTable(
       table.eventId,
       table.normalizedEmail
     ),
+    uniqueIndex('attendee_invitation_hash_idx').on(table.invitationHash).where(sql`${table.invitationHash} is not null`),
+    index('attendee_invitation_due_idx').on(table.invitationDueAt).where(sql`${table.invitationDueAt} is not null`),
     index('event_attendee_eligibilities_event_created_idx').on(table.eventId, table.createdAt)
   ]
 )

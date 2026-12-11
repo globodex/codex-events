@@ -6,7 +6,7 @@ import qrcode from 'qrcode-generator'
 
 import { createAuthenticatedApiClient } from '../support/api-client'
 import { openBuilderExtra, openBuilderLevel } from '../support/event-builder.ts'
-import { platformFixtureIds } from '../support/platform-fixtures'
+import { fixtureClaimInvitation, platformFixtureIds } from '../support/platform-fixtures'
 import { getStablePersona, parsePersonaKey } from '../support/personas.ts'
 import { signInAs } from '../support/session-state.ts'
 
@@ -51,6 +51,7 @@ When('I confirm the simplified claim', async ({ page }) => {
 })
 
 When('I replace the Luma email with {string}', async ({ page }, lumaEmail: string) => {
+  await page.getByRole('button', { name: 'Use another Luma email' }).click()
   await page.getByLabel('Luma email').fill(lumaEmail)
 })
 
@@ -71,8 +72,8 @@ Then('I should be redirected to the simplified claiming coupon', async ({ page }
 
 Then('I should see my saved Luma email ready to confirm', async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`/events/${fixtureSlug}/redeem$`))
-  await expect(page.getByRole('heading', { name: 'Confirm your Luma email' })).toBeVisible()
-  await expect(page.getByLabel('Luma email')).toHaveValue(getRegularUserEmail())
+  await expect(page.getByText(`You checked in with ${getRegularUserEmail()}.`)).toBeVisible()
+  await expect(page.getByLabel('Luma email', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Claim credits' })).toBeVisible()
 })
 
@@ -118,6 +119,18 @@ Then('I should see the attendee claiming QR settings', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Add giveaway' })).toBeEnabled()
   await expect(page.getByRole('button', { name: 'Import attendees CSV' })).toBeEnabled()
   await expect(inlinePanel.getByText('Locked', { exact: true })).toHaveCount(0)
+  await inlinePanel.getByLabel('Luma guest CSV').setInputFiles({
+    name: 'luma.csv', mimeType: 'text/csv', buffer: Buffer.from([
+      'email,first_name,last_name,approval_status,checked_in_at',
+      'arrived@example.com,A,Guest,approved,2026-07-09T12:00:00Z',
+      'absent@example.com,B,Guest,approved,'
+    ].join('\n'))
+  })
+  await expect(inlinePanel.getByText('1 new · 0 already eligible')).toBeVisible()
+  await expect(inlinePanel.getByText('2 rows · 1 skipped · 0 duplicates')).toBeVisible()
+  await expect(inlinePanel.getByRole('button', { name: 'Import and email' })).toBeEnabled()
+  await inlinePanel.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(inlinePanel.getByRole('button', { name: 'Import attendees CSV' })).toBeEnabled()
 })
 
 Then('the {string} should see the simplified claiming participant checked in', async ({ page }, personaKey: string) => {
@@ -181,6 +194,20 @@ Then('I should see automatically detected codes and the combined email preview',
   await page.locator('[data-testid="event-builder-extras-back"]:visible').click()
   await expect(page.getByTestId('event-builder-extra-credits')).toContainText(/\d+ codes/)
   await expect(page.getByTestId('event-builder-extra-luma')).toBeVisible()
+})
+
+When('I open a personal invitation to the simplified event', async ({ page }) => {
+  await page.goto(`/events/${fixtureSlug}/redeem#invite=${fixtureClaimInvitation}`)
+  await expect(page.getByText('Your personal invitation is ready.')).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/events/${fixtureSlug}/redeem$`))
+  await expect(page.getByLabel('Luma email', { exact: true })).toHaveCount(0)
+})
+
+Then('I should see my personal link and code together', async ({ page }) => {
+  const link = page.getByRole('link', { name: 'Redeem Codex event credit' })
+  await expect(link).toHaveAttribute('href', /^https:\/\/chatgpt.com\/coupon\/bdd-/)
+  await expect(link).toHaveAttribute('target', '_blank')
+  await expect(page.getByText(/^PRIVATE-BDD-CODE-/)).toBeVisible()
 })
 
 When('I open the connected Luma event in the builder', async ({ page }) => {

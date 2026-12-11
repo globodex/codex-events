@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -30,6 +31,7 @@ const fixtureApiTeamFormationEventId = 'event_e2e_api_team_formation_fixture'
 const fixtureParticipantProfileRequirementEventId = 'event_e2e_participant_profile_requirement_fixture'
 const fixtureParticipantApprovedEventId = 'event_e2e_participant_approved_fixture'
 const fixtureParticipantRejectedEventId = 'event_e2e_participant_rejected_fixture'
+export const fixtureClaimInvitation = 'a15e70a0-c42b-4efa-b4fe-62b8aba5fdd0'
 export const fixtureSimplifiedClaimingEventId = 'event_e2e_simplified_claiming_fixture'
 const fixtureClosedSimplifiedClaimingEventId = 'event_e2e_closed_simplified_claiming_fixture'
 const fixtureLumaGuestListEventId = 'event_e2e_luma_guest_list_fixture'
@@ -1205,7 +1207,15 @@ function buildFixtureSql(personas: StablePersona[]) {
       'offer_simplified_claiming_fixture',
       'https://chatgpt.com/coupon/bdd-simplified',
       ${sqlLiteral(fixtureTimestamp)}
+    ), (
+      'code_simplified_claiming_fixture_second',
+      'offer_simplified_claiming_fixture',
+      'https://chatgpt.com/coupon/bdd-second',
+      ${sqlLiteral(fixtureTimestamp)}
     )`,
+    `insert into event_attendee_eligibilities (id, event_id, normalized_email, invitation_hash)
+      values ('eligibility_invited', ${sqlLiteral(fixtureSimplifiedClaimingEventId)}, 'invited@example.com',
+        ${sqlLiteral(createHash('sha256').update(fixtureClaimInvitation).digest('hex'))})`,
     `insert into event_role_assignments (
       id, event_id, user_id, role, is_in_judge_pool, created_at
     ) values (

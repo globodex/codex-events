@@ -1,3 +1,5 @@
+import { createNonHttpDatabase, resolveNonHttpD1Binding } from '#server/database/non-http'
+import { deliverClaimInvitations, recoverClaimInvitations } from '#server/domains/credits/claim-invitations'
 import {
   defaultApplicationReviewEmailQueueName,
   defaultApplicationReviewEmailRetryDelaySeconds,
@@ -10,6 +12,13 @@ import { defaultManagedMediaCleanupQueueName } from '#server/domains/media/clean
 import { classifyCloudflareQueueBatch, retryCloudflareQueueBatch } from '#server/utils/cloudflare-queue-routing'
 
 export default defineNitroPlugin((nitroApp) => {
+  nitroApp.hooks.hook('cloudflare:scheduled', async ({ env }) => {
+    const runtimeConfig = useRuntimeConfig()
+    const cloudflareEnv = env as Record<string, unknown> | undefined
+    const database = createNonHttpDatabase(resolveNonHttpD1Binding(runtimeConfig.database?.binding ?? 'DB', cloudflareEnv))
+    await recoverClaimInvitations({ database, runtimeConfig, cloudflareEnv })
+  })
+
   nitroApp.hooks.hook('cloudflare:queue', async ({ batch, env }) => {
     const runtimeConfig = useRuntimeConfig()
     const expectedQueueName = runtimeConfig.applicationReviewEmails?.queueName?.trim() || defaultApplicationReviewEmailQueueName
@@ -35,9 +44,14 @@ export default defineNitroPlugin((nitroApp) => {
       return
     }
 
+    const cloudflareEnv = env as Record<string, unknown> | undefined
     await processApplicationReviewEmailQueueBatch(batch, {
       runtimeConfig,
-      cloudflareEnv: env as Record<string, unknown> | undefined
+      cloudflareEnv,
+      deliverInvitations: (eventId) => {
+        const database = createNonHttpDatabase(resolveNonHttpD1Binding(runtimeConfig.database?.binding ?? 'DB', cloudflareEnv))
+        return deliverClaimInvitations({ database, runtimeConfig, cloudflareEnv }, eventId)
+      }
     })
   })
 })

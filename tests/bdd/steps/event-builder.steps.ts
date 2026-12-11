@@ -319,7 +319,7 @@ When('I stage link and code giveaways with {string} claiming', async ({ page }, 
     await manager.getByRole('button', { name: 'Add giveaway', exact: true }).click()
     await expect(manager.getByRole('button', { name: new RegExp(`^${name}`) })).toBeVisible()
   }
-  if (method === 'simplified') await expect(manager.getByRole('radio', { name: 'Open Staged links after claiming' })).toBeChecked()
+  if (method === 'simplified') await expect(manager.getByRole('radio', { name: 'Primary link for Staged links' })).toBeChecked()
   expect(mutations).toEqual([])
 })
 

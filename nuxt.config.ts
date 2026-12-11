@@ -123,6 +123,7 @@ export default defineNuxtConfig({
   },
 
   routeRules: {
+    '/events/*/redeem': { ssr: false, headers: { 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'private, no-store' } },
     '/account': { appLayout: 'profile', ssr: false },
     '/account/**': { appLayout: 'profile', ssr: false },
     '/admin/**': { appLayout: 'profile', ssr: false },

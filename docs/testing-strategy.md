@@ -244,7 +244,9 @@ state.
   public upcoming/open callout visibility; and account deletion.
 - Simplified Meetup claiming coverage includes signed check-ins before account
   creation, check-in-only Luma behavior, paginated manual check-in import,
-  shared email deduplication and claim preservation, a builder Luma extra that keeps its
+  checked-in CSV previews without writes, duplicate and concurrent imports,
+  invitation delivery and replay, verified email matches and manual entry,
+  claim preservation, all assigned values on the success page, a builder Luma extra that keeps its
   credentials across claiming methods, collapsed verified credentials, edit cancellation, bounded and appendable reward and attendee CSV imports, and PII
   minimization, offer visibility, configuration locking, authenticated email
   matching, pre-creation credit staging for both claiming methods, draft-save retry retention and atomic creation rollback, atomic multi-giveaway allocation, link/code detection, exhausted-giveaway skipping, nullable redirects, immutable repeat claims, combined receipt delivery and escaping, redirect selection locking, email preview, attendance-source

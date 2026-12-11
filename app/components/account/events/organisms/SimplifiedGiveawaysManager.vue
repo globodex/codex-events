@@ -113,7 +113,7 @@ async function deleteOffer(offer: Offer) {
       />
     </template>
     <p class="text-sm text-muted">
-      {{ simplified ? 'All available giveaways are emailed. Choose one link giveaway to open after claiming.' : 'Participants claim credits through their account.' }}
+      {{ simplified ? 'Participants get a receipt by email. A single giveaway opens directly. Multiple giveaways appear together, with the primary link first.' : 'Participants claim credits through their account.' }}
     </p>
     <p
       v-if="!eventId"
@@ -154,10 +154,10 @@ async function deleteOffer(offer: Offer) {
               :name="`giveaway-redirect-${eventId}`"
               :checked="offer.redirectOnClaim"
               :disabled="pending || locked"
-              :aria-label="`Open ${offer.name} after claiming`"
+              :aria-label="displayedOffers.length > 1 ? `Primary link for ${offer.name}` : `Open ${offer.name} after claiming`"
               @change="selectRedirect(offer)"
             >
-            Open after claiming
+            {{ displayedOffers.length > 1 ? 'Primary link' : 'Open after claiming' }}
           </label>
           <AppButton
             v-if="offer.claimedCount === 0 && !(locked && offer.redirectOnClaim)"

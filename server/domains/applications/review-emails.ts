@@ -42,6 +42,15 @@ export interface ApplicationReviewDecisionEmailInput {
   eventSlug: string
 }
 
+export interface SimplifiedClaimInvitationEmailInput {
+  notificationType: 'simplified_claim_invitation'
+  attendeeId: string
+  recipientEmail: string
+  recipientDisplayName: string | null
+  eventName: string
+  invitationUrl: string
+}
+
 export interface SimplifiedClaimReceiptEmailInput {
   notificationType: 'simplified_claim_receipt'
   creditCodeId: string
@@ -64,6 +73,7 @@ export interface SimplifiedClaimCorrectionEmailInput {
 
 export type ParticipantNotificationEmailInput
   = ApplicationReviewDecisionEmailInput
+    | SimplifiedClaimInvitationEmailInput
     | SimplifiedClaimReceiptEmailInput
     | SimplifiedClaimCorrectionEmailInput
 
@@ -181,6 +191,21 @@ function buildApplicationReviewEmailContent(input: ApplicationReviewDecisionEmai
   }
 }
 
+function buildSimplifiedClaimInvitationEmailContent(input: SimplifiedClaimInvitationEmailInput) {
+  const greeting = `Hi ${toPreferredFirstName(input.recipientDisplayName)},`
+  const instructions = `Thanks for checking in at ${input.eventName}. Sign in or create a Codex Events account to claim your credits.`
+  const notice = 'This personal link works once. Please keep it private.'
+  return {
+    subject: `Claim your credits for ${input.eventName}`,
+    text: [greeting, instructions, input.invitationUrl, notice].join('\n\n'),
+    html: [
+      `<p>${escapeHtml(greeting)}</p>`, `<p>${escapeHtml(instructions)}</p>`,
+      `<p><a href="${escapeHtml(input.invitationUrl)}">Claim credits</a></p>`, `<p>${notice}</p>`
+    ].join('\n'),
+    notificationType: input.notificationType
+  }
+}
+
 function buildSimplifiedClaimReceiptEmailContent(input: SimplifiedClaimReceiptEmailInput) {
   const firstName = toPreferredFirstName(input.recipientDisplayName)
   return {
@@ -243,6 +268,32 @@ function buildSimplifiedClaimCorrectionEmailContent(input: SimplifiedClaimCorrec
   }
 }
 
+function participantEmail(input: ParticipantNotificationEmailInput, config: ApplicationReviewEmailRuntimeConfig) {
+  if (!('notificationType' in input)) {
+    return {
+      content: buildApplicationReviewEmailContent(input, resolveApplicationDashboardUrl(config, input.eventSlug)),
+      emailKey: `application-review:${input.applicationId}:${input.decision}:${input.reviewedAt}`
+    }
+  }
+  switch (input.notificationType) {
+    case 'simplified_claim_invitation':
+      return {
+        content: buildSimplifiedClaimInvitationEmailContent(input),
+        emailKey: `simplified-claim-invitation:${input.attendeeId}`
+      }
+    case 'simplified_claim_receipt':
+      return {
+        content: buildSimplifiedClaimReceiptEmailContent(input),
+        emailKey: `simplified-claim-receipt:${input.creditCodeId}:${input.claimedAt}`
+      }
+    case 'simplified_claim_correction':
+      return {
+        content: buildSimplifiedClaimCorrectionEmailContent(input),
+        emailKey: `simplified-claim-correction:${input.creditCodeId}:${input.correctedAt}`
+      }
+  }
+}
+
 export async function sendParticipantNotificationEmail(
   event: H3Event,
   input: ParticipantNotificationEmailInput,
@@ -286,21 +337,8 @@ export async function sendParticipantNotificationEmail(
     }
   }
 
-  const isSimplifiedClaimNotification = 'notificationType' in input
-  const content = isSimplifiedClaimNotification
-    ? input.notificationType === 'simplified_claim_receipt'
-      ? buildSimplifiedClaimReceiptEmailContent(input)
-      : buildSimplifiedClaimCorrectionEmailContent(input)
-    : buildApplicationReviewEmailContent(
-        input,
-        resolveApplicationDashboardUrl(runtimeConfig, input.eventSlug)
-      )
+  const { content, emailKey } = participantEmail(input, runtimeConfig)
   const replyTo = getOutboundEmailReplyTo(runtimeConfig)
-  const emailKey = isSimplifiedClaimNotification
-    ? input.notificationType === 'simplified_claim_receipt'
-      ? `simplified-claim-receipt:${input.creditCodeId}:${input.claimedAt}`
-      : `simplified-claim-correction:${input.creditCodeId}:${input.correctedAt}`
-    : `application-review:${input.applicationId}:${input.decision}:${input.reviewedAt}`
   let response: Awaited<ReturnType<OutboundEmailBindingLike['send']>>
 
   try {

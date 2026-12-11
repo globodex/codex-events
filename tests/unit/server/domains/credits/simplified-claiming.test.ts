@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { parseLumaAttendeeCsv } from '../../../../../server/domains/credits/simplified-claiming'
 
 describe('TASK-420 simplified claiming domain', () => {
-  test('imports only approved attendees and retains only normalized eligibility fields', () => {
+  test('imports only checked-in approved attendees and retains only normalized eligibility fields', () => {
     const parsed = parseLumaAttendeeCsv([
       'guest_id,email,first_name,last_name,approval_status,phone_number,checked_in_at',
       'guest-1, Ada@Example.com ,Ada,Lovelace,approved,+431234,',
@@ -14,6 +14,7 @@ describe('TASK-420 simplified claiming domain', () => {
     expect(parsed).toEqual({
       parsedRowCount: 3,
       approvedRowCount: 2,
+      checkedInRowCount: 1,
       rows: [{
         normalizedEmail: 'ada@example.com',
         firstName: 'Augusta',
@@ -25,13 +26,20 @@ describe('TASK-420 simplified claiming domain', () => {
 
   test('requires the canonical Luma headers', () => {
     expect(() => parseLumaAttendeeCsv('email,first_name,last_name\na@example.com,A,User'))
-      .toThrow('The Luma CSV must include email, first_name, last_name, and approval_status columns.')
+      .toThrow('The Luma CSV must include email, first_name, last_name, approval_status, and checked_in_at columns.')
+  })
+
+  test('refuses invalid check-in times instead of granting credits', () => {
+    expect(() => parseLumaAttendeeCsv([
+      'email,first_name,last_name,approval_status,checked_in_at',
+      'guest@example.com,A,User,approved,not-a-time'
+    ].join('\n'))).toThrow('Every check-in time must be a valid date and time.')
   })
 
   test('rejects an invalid approved attendee email', () => {
     expect(() => parseLumaAttendeeCsv([
-      'email,first_name,last_name,approval_status',
-      'not-an-email,A,User,approved'
+      'email,first_name,last_name,approval_status,checked_in_at',
+      'not-an-email,A,User,approved,2026-07-09T12:00:00Z'
     ].join('\n'))).toThrow('Every approved Luma attendee must have a valid email address.')
   })
 })

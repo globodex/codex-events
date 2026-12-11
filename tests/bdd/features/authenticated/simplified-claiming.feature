@@ -1,5 +1,5 @@
 Feature: Simplified Meetup claiming
-  Approved Luma attendees can use the private event link to receive their available giveaways and record their attendance.
+  Checked-in Luma attendees can use the private event link to receive their available giveaways and record their attendance.
 
   Scenario: Regular user redeems from the private link and returns to the same coupon
     When I open the simplified claiming link with the saved "regular_user" session
@@ -25,6 +25,11 @@ Feature: Simplified Meetup claiming
   Scenario: Organizer adds codes and previews the combined giveaway email in the builder
     When I add a code giveaway in the simplified event builder
     Then I should see automatically detected codes and the combined email preview
+    When I open a personal invitation to the simplified event
+    And I confirm the simplified claim
+    Then I should see my personal link and code together
+    When I open the simplified claiming link again
+    Then I should see my personal link and code together
 
   Scenario: Organizer sees the saved Luma connection with credentials collapsed
     When I open the connected Luma event in the builder

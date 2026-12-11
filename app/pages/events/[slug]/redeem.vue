@@ -1,17 +1,22 @@
 <script setup lang="ts">
+import SimplifiedClaimReceipt from '~/components/account/events/molecules/SimplifiedClaimReceipt.vue'
+import type { ClaimedGiveaway } from '#shared/domains/credits/simplified-giveaways'
 import type { ApiDataResponse } from '~/lib/api'
 
 import { normalizeApiError } from '~/lib/api'
 import { useApiClient } from '~/composables/useApiClient'
 import { useApiResponse } from '~/composables/useApiData'
 
-type SimplifiedClaimState = {
+type ClaimResult = {
   status: 'claimed'
-  eventName: string
+  giveaways: ClaimedGiveaway[]
   redirectUrl: string | null
   claimedAt: string | null
-} | {
+}
+
+type SimplifiedClaimState = ClaimResult & { eventName: string } | {
   status: 'ready'
+  matched: boolean
   eventName: string
   lumaEmail: string | null
 } | {
@@ -26,7 +31,16 @@ type SimplifiedClaimState = {
 }
 
 definePageMeta({
-  middleware: ['require-auth'],
+  middleware: [
+    (to) => {
+      // Keep the secret in this tab across sign-in, out of the login return URL.
+      if (import.meta.client && to.hash.startsWith('#invite=')) {
+        sessionStorage.setItem(`claim-invite:${to.params.slug}`, to.hash.slice(8))
+        return navigateTo(to.path, { replace: true })
+      }
+    },
+    'require-auth'
+  ],
   layout: 'event-detail'
 })
 
@@ -37,9 +51,6 @@ useHead({
     { name: 'referrer', content: 'no-referrer' }
   ]
 })
-if (import.meta.server) {
-  useResponseHeader('Referrer-Policy').value = 'no-referrer'
-}
 
 const route = useRoute()
 const slug = computed(() => String(route.params.slug ?? '').trim())
@@ -54,46 +65,51 @@ const { data: claimState, error, status } = await useApiResponse<SimplifiedClaim
   () => `/api/events/slug/${slug.value}/simplified-claim`
 )
 const lumaEmail = shallowRef('')
-const isInteractive = shallowRef(false)
+const invitationKey = computed(() => `claim-invite:${slug.value}`)
+const invitation = shallowRef<string | null>(null)
+const manual = shallowRef(false)
 const isRedeeming = shallowRef(false)
 const redeemError = shallowRef('')
-const showEmailForm = computed(() => claimState.value?.status === 'ready')
+const showEmailForm = computed(() => manual.value || (!invitation.value && claimState.value?.status === 'ready' && !claimState.value.matched))
 
-watch(claimState, (nextState) => {
-  if (nextState?.status === 'ready' && !lumaEmail.value) {
-    lumaEmail.value = nextState.lumaEmail?.trim() ?? ''
-  }
-}, { immediate: true })
-
-const couponUrl = computed(() => claimState.value?.status === 'claimed' ? claimState.value.redirectUrl : null)
-if (import.meta.server && couponUrl.value) {
-  await navigateTo(couponUrl.value, { external: true, replace: true })
+function clearInvitation() {
+  sessionStorage.removeItem(invitationKey.value)
+  invitation.value = null
 }
 
-onMounted(() => {
-  isInteractive.value = true
-  watch(couponUrl, (url) => {
-    if (url) window.location.replace(url)
-  }, { immediate: true })
-})
+function enterEmail() {
+  clearInvitation()
+  redeemError.value = ''
+  manual.value = true
+}
+
+watch(invitationKey, (key) => {
+  invitation.value = sessionStorage.getItem(key)
+  manual.value = false
+  redeemError.value = ''
+}, { immediate: true })
+
+watch(claimState, (state) => {
+  if (state?.status === 'ready') lumaEmail.value = state.lumaEmail ?? ''
+  if (state?.status === 'claimed') {
+    clearInvitation()
+    if (state.redirectUrl) window.location.replace(state.redirectUrl)
+  }
+}, { immediate: true })
 
 async function redeem() {
   const email = lumaEmail.value.trim()
   const currentClaim = claimState.value
-  if (!email || isRedeeming.value || currentClaim?.status !== 'ready') {
+  if ((!invitation.value && !email) || isRedeeming.value || currentClaim?.status !== 'ready') {
     return
   }
 
   isRedeeming.value = true
   redeemError.value = ''
   try {
-    const response = await apiFetch<ApiDataResponse<{
-      status: 'claimed'
-      redirectUrl: string | null
-      claimedAt: string | null
-    }>>(`/api/events/slug/${slug.value}/simplified-claim/actions/redeem`, {
+    const response = await apiFetch<ApiDataResponse<ClaimResult>>(`/api/events/slug/${slug.value}/simplified-claim/actions/redeem`, {
       method: 'POST',
-      body: { lumaEmail: email }
+      body: invitation.value ? { invitation: invitation.value } : { lumaEmail: email }
     })
     claimState.value = { ...response.data, eventName: currentClaim.eventName }
   } catch (caught) {
@@ -159,18 +175,25 @@ async function redeem() {
           title="Redemption unavailable"
           description="This redemption page is not available right now."
         />
-        <AppAlert
+        <SimplifiedClaimReceipt
           v-else-if="claimState?.status === 'claimed'"
-          color="success"
-          title="Your credits are claimed"
-          description="Check your account email for your personal links and codes."
+          :giveaways="claimState.giveaways"
         />
         <form
-          v-else-if="showEmailForm"
+          v-else-if="claimState?.status === 'ready'"
           class="grid gap-4"
           @submit.prevent="redeem"
         >
-          <div class="space-y-1">
+          <p
+            v-if="!showEmailForm"
+            class="break-words text-sm text-toned"
+          >
+            {{ invitation ? 'Your personal invitation is ready.' : `You checked in with ${lumaEmail}.` }}
+          </p>
+          <div
+            v-else
+            class="space-y-1"
+          >
             <h2 class="text-lg font-semibold text-highlighted">
               Confirm your Luma email
             </h2>
@@ -179,6 +202,7 @@ async function redeem() {
             </p>
           </div>
           <AppFormField
+            v-if="showEmailForm"
             label="Luma email"
             name="luma-email"
           >
@@ -188,7 +212,6 @@ async function redeem() {
               type="email"
               autocomplete="email"
               required
-              :disabled="!isInteractive || isRedeeming"
             />
           </AppFormField>
           <AppAlert
@@ -198,12 +221,20 @@ async function redeem() {
             title="Could not continue"
             :description="redeemError"
           />
-          <div class="flex justify-end">
+          <div class="flex flex-col-reverse justify-end gap-2 sm:flex-row">
+            <AppButton
+              v-if="!showEmailForm"
+              type="button"
+              color="neutral"
+              variant="ghost"
+              @click="enterEmail"
+            >
+              Use another Luma email
+            </AppButton>
             <AppButton
               type="submit"
               color="primary"
               :loading="isRedeeming"
-              :disabled="!isInteractive"
             >
               Claim credits
             </AppButton>

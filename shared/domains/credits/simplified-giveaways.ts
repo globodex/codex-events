@@ -45,3 +45,5 @@ export const claimedGiveawaySchema = z.object({
   description: z.string().max(2000),
   value: z.string().min(1).max(2048)
 })
+
+export type ClaimedGiveaway = z.infer<typeof claimedGiveawaySchema>

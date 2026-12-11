@@ -237,7 +237,7 @@ It describes the intended persistent model at the level of entities, key fields,
 - `final_ranking_submission_ids_json` stores the full saved shortlist order when `shortlist` is used and is later updated by any explicit final-ranking reorder recorded during `final_deliberation`.
 - `participants_limit` is an indicative planning target surfaced in admin approval workflows and does not enforce staged or applied admin approval writes by itself. When auto approval is enabled, it is also the capacity boundary for automatic approval.
 - `auto_approve_applications` controls whether newly submitted applications are approved immediately after required submission checks pass while approved participation is below `participants_limit` when one is configured. It defaults to false and does not affect already submitted applications when changed.
-- `simplified_claiming_enabled` is available only for Meetups. It requires no application terms, required registration fields, or required registration questions. Optional paired `luma_event_api_id` and `luma_api_key` credentials connect check-ins without approval/rejection sync. It uses the event slug for redemption and the giveaway with `redirect_on_claim = true` as the redirect destination.
+- `simplified_claiming_enabled` is available only for Meetups. It requires no application terms, required registration fields, or required registration questions. Optional paired `luma_event_api_id` and `luma_api_key` credentials connect check-ins without approval/rejection sync. It uses the event slug for redemption and the giveaway with `redirect_on_claim = true` as the redirect destination only when it is the sole giveaway.
 - `talk_proposals_enabled` defaults to false. `talk_proposal_questions_json` defaults to `[]`, and `talk_proposal_questions_revision` defaults to `0`. After the first `TalkProposal` exists for the event, the feature cannot be disabled and the question definition cannot change. Its closing timestamp can change until the event is completed.
 - `check_in_flow_enabled` defaults to false and is available for every event type. While it is true, the account event overview shows approved participants their next step around check-in.
 - `staff_instructions` holds the general instructions for the event team in Markdown, up to 20,000 characters, and defaults to an empty string. It reaches only staff, event admins, and platform admins.
@@ -1087,6 +1087,9 @@ It describes the intended persistent model at the level of entities, key fields,
 - `normalized_email`
 - `first_name`
 - `family_name`
+- `invitation_due_at`
+- `invitation_hash`
+- `invitation_sent_at`
 - `created_at`
 - `updated_at`
 
@@ -1096,7 +1099,9 @@ It describes the intended persistent model at the level of entities, key fields,
 
 ### Notes
 
-- Rows contain only the attendee eligibility fields needed for simplified claiming, populated by Luma check-ins or approved CSV rows. Both sources merge by event and normalized email without replacing the row ID or claim. The source CSV and other Luma export columns are not persisted.
+- Rows contain only the attendee eligibility fields needed for simplified claiming, populated by Luma check-ins or approved, checked-in CSV rows. Both sources merge by event and normalized email without replacing the row ID or claim. The source CSV and other Luma export columns are not persisted.
+- A new guest selected for invitation has a delivery due time. The consumer moves it forward five minutes to reserve delivery. A scheduled sweep requeues due work during open registration. Success records the sent time and clears the due time. Permanent failure clears the due time and digest.
+- The unique non-null invitation digest is SHA-256 of a random one-time token. Only the email contains the original token. The first successful claim clears the digest and due time in the assignment transaction.
 - Re-import merges new eligibility and refreshes names without removing existing rows.
 
 ## PrizeEligibilitySnapshot

@@ -16,6 +16,7 @@ import {
 } from '#server/domains/applications/review-email-queue'
 import {
   getSimplifiedClaimingSummary,
+  hashClaimInvitation,
   readSimplifiedClaims,
   simplifiedClaimResult,
   normalizeLumaEmail
@@ -28,9 +29,10 @@ import { apiData } from '#server/http/api-response'
 import { parseValidatedBody, parseValidatedParams } from '#server/http/validation'
 import { assertSimplifiedClaimingRateLimit } from '#server/utils/rate-limit'
 
-const redeemBodySchema = z.object({
-  lumaEmail: z.string().trim().email()
-})
+const redeemBodySchema = z.union([
+  z.strictObject({ lumaEmail: z.string().trim().email() }),
+  z.strictObject({ invitation: z.string().uuid() })
+])
 
 function createUniqueClaimTimestamp() {
   const base = new Date().toISOString()
@@ -73,17 +75,21 @@ export const applicationOperation = defineStructuredRouteOperation({
   })
   assertEventAllowsApplications(event)
 
-  const normalizedEmail = normalizeLumaEmail(body.lumaEmail)
+  const invitationHash = 'invitation' in body ? await hashClaimInvitation(body.invitation) : null
   const eligibility = await database.query.eventAttendeeEligibilities.findFirst({
     where: and(
       eq(eventAttendeeEligibilities.eventId, event.id),
-      eq(eventAttendeeEligibilities.normalizedEmail, normalizedEmail)
+      'lumaEmail' in body
+        ? eq(eventAttendeeEligibilities.normalizedEmail, normalizeLumaEmail(body.lumaEmail))
+        : eq(eventAttendeeEligibilities.invitationHash, invitationHash!)
     )
   })
   assertGuard(Boolean(eligibility), {
     statusCode: 409,
     code: 'simplified_claiming_attendee_not_found',
-    message: 'That email was not found on the Luma attendee list.'
+    message: invitationHash
+      ? 'This invitation is invalid or already used. Try your Luma email.'
+      : 'That email was not found on the Luma attendee list.'
   })
 
   const existingEligibilityClaim = await database.query.eventCreditCodes.findFirst({
@@ -126,6 +132,8 @@ export const applicationOperation = defineStructuredRouteOperation({
           and code.id = (select next.id from event_credit_codes next
             where next.credit_offer_id = offer.id and next.claimed_by_user_id is null
             order by next.created_at, next.id limit 1)
+          and exists (select 1 from event_attendee_eligibilities where id = ? and event_id = ?
+            and (? is null or invitation_hash = ?))
           and not exists (select 1 from event_credit_codes where claimed_attendee_eligibility_id = ?)
           and not exists (select 1 from event_credit_codes previous
             join event_credit_offers previous_offer on previous_offer.id = previous.credit_offer_id
@@ -135,8 +143,14 @@ export const applicationOperation = defineStructuredRouteOperation({
       update event_credit_codes
       set claimed_by_user_id = ?, claimed_attendee_eligibility_id = ?, claimed_at = ?
       where claimed_by_user_id is null and exists (select 1 from candidates where candidates.id = event_credit_codes.id)
-    `).bind(event.id, eligibility!.id, event.id, actor.platformUser.id, event.id, actor.platformUser.id,
+    `).bind(event.id, eligibility!.id, event.id, invitationHash, invitationHash,
+      eligibility!.id, event.id, actor.platformUser.id, event.id, actor.platformUser.id,
       actor.platformUser.id, eligibility!.id, claimTimestamp),
+    session.prepare(`
+      update event_attendee_eligibilities set invitation_hash = null, invitation_due_at = null
+      where id = ? and exists (select 1 from event_credit_codes where claimed_attendee_eligibility_id = ?
+        and claimed_by_user_id = ? and claimed_at = ?)
+    `).bind(eligibility!.id, eligibility!.id, actor.platformUser.id, claimTimestamp),
     session.prepare(`
       insert into user_applications (
         id, event_id, user_id, status, pre_approval_status, luma_sync_status,
@@ -196,7 +210,7 @@ export const applicationOperation = defineStructuredRouteOperation({
             and claimed_at = ?
         )
     `).bind(
-      normalizedEmail,
+      eligibility!.normalizedEmail,
       eligibility!.firstName,
       eligibility!.familyName,
       claimTimestamp,
@@ -289,6 +303,7 @@ export const applicationOperation = defineStructuredRouteOperation({
     })
   }
 
+  const result = simplifiedClaimResult(claims)
   const enqueue = await enqueueApplicationReviewEmailMessage(
     h3Event,
     buildSimplifiedClaimReceiptEmailQueueMessage({
@@ -297,7 +312,7 @@ export const applicationOperation = defineStructuredRouteOperation({
       recipientEmail: actor.platformUser.email,
       recipientDisplayName: actor.platformUser.displayName,
       eventName: event.name,
-      giveaways: claims.map(({ name, description, value }) => ({ name, description, value }))
+      giveaways: result.giveaways
     })
   )
   await writeAuditLog(database, {
@@ -312,7 +327,7 @@ export const applicationOperation = defineStructuredRouteOperation({
     }
   })
 
-  return apiData(simplifiedClaimResult(claims))
+  return apiData(result)
 })
 
 export default defineStructuredOperationApiHandler(applicationOperation)

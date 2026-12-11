@@ -121,7 +121,7 @@ Key characteristics:
 - Each event has a registration flow that can be activated manually within its configured registration window.
 - Each event can optionally define a participant approval limit used as an indicative planning target during admin review and as the capacity boundary for automatic approval.
 - Each event can approve new participant applications automatically after required submission checks pass while approved participation is below the participant approval limit when one is configured.
-- A Meetup can enable simplified attendee claiming. This setting uses the event slug, multiple credit giveaways, Luma check-in or imported approved attendee eligibility, and code or HTTPS-link inventory without a redemption token.
+- A Meetup can enable simplified attendee claiming. The shared link uses the event slug. Checked-in guests can also receive personal invitations. Each giveaway supplies codes or HTTPS links.
 - A Meetup can enable one private Call for talks with its own opening and closing timestamps and up to 20 ordered custom questions. Existing Meetups and newly created Meetups default to disabled with null Call for talks timestamps and no custom questions.
 - Simplified claiming is incompatible with event application terms, required registration fields, and required registration questions. Its optional Luma connection receives check-ins only; it never sends approval or rejection updates or withdraws applications from Luma cancellations. It is ready to share only after a redirect giveaway with HTTPS links and at least one eligible attendee exist.
 - Each event can optionally reference a restricted Discord server URL.
@@ -709,14 +709,16 @@ Rules:
 
 ### EventAttendeeEligibility
 
-An event-scoped attendee who can use simplified claiming through a Luma check-in or an approved-attendee CSV import.
+An event-scoped attendee who can use simplified claiming through a Luma check-in or a checked-in guest CSV import.
 
-Luma check-ins and approved-attendee imports remain appendable after claiming begins. Each normalized email identifies one eligibility row; later imports refresh that attendee's names without creating another row or removing attendees omitted from the new file.
+Luma check-ins and checked-in guest imports remain appendable after claiming begins. Each normalized email identifies one eligibility row; later imports refresh that attendee's names without creating another row or removing attendees omitted from the new file.
 
 Rules:
 
-- Eligibility stores only the event, normalized Luma email, optional first and family names, and timestamps.
-- CSV import accepts approved rows from a bounded Luma guest CSV. The optional Luma connection adds eligibility from signed check-ins for the configured event, including guests without a platform account.
+- Eligibility stores the event, normalized Luma email, optional first and family names, invitation digest and timestamps.
+- The organizer previews the full Luma guest CSV. Only approved guests with a valid check-in time qualify. The preview counts new and existing guests, skipped rows, duplicates and remaining complete sets of credits.
+- Import only saves guests without email. Import and email schedules a personal invitation only for each new address added by that import while claiming is open. Later imports never invite existing guests. Invitations do not reserve credits.
+- The optional Luma connection adds eligibility from signed check-ins for the configured event, including guests without a platform account.
 - In the event builder, Luma is one extra of its own for both claiming methods, apart from Credits. Connect Luma reveals the event ID and API key fields; the API key is hidden while it is typed and can be shown. A saved connection shows the webhook address that Luma sends its updates to, with a copy action, and offers to try the Luma setup again while it is not configured. The connection action saves the event and verifies access; only a successfully configured connection collapses the fields into a Connected status with Change connection. Changing the claiming method preserves the credentials and their location. Saving credentials registers check-in delivery; it does not fetch earlier check-ins. Import existing check-ins appears for a connected event with saved simplified claiming.
 - Event admins can use Import existing check-ins to fetch approved guests with at least one checked-in ticket, across all pages up to 10,000 guests. Failed fetches do not change eligibility. CSV import remains available with or without Luma connected.
 - Both sources merge by normalized email, preserve existing eligibility IDs and claims, and retain names when an update supplies none. Repeated delivery or import never grants another claim. Unchecking or cancelling in Luma does not remove eligibility. Disconnecting Luma stops new check-ins after saving and leaves existing eligibility available.
@@ -878,8 +880,10 @@ Judging applies only to Hackathon events.
 - A claiming user keeps seeing the values they claimed. This includes an approved participant who has not finished the check-in flow.
 - Claiming credits is optional. No other event activity depends on a credit claim.
 - When every uploaded value of an offer is claimed, the offer shows that no credits are left and nobody else can claim from it. Participants continue with the other event activities.
-- Simplified-only offers remain hidden from the Overview tab and from the ordinary offers in the event builder. Event admins manage giveaway names, Markdown email instructions, code or link inventory, the redirect choice, approved attendee roster, redemption URL, and QR in Settings. The displayed and copied redemption link and both QR formats use the full public URL, including scheme and domain. The builder preserves its existing sidebar and Luma controls; Preview email opens a dialog with sample values. Authenticated attendees use `/events/:slug/redeem`.
-- For a first simplified claim, the page prefills the account's saved Luma email when available and waits for the participant to confirm or edit it before redemption. The claim verifies the entered normalized email against attendee eligibility, consumes that email once, approves the application, records attendance, and atomically assigns one available value from each giveaway. Exhausted giveaways are skipped. One receipt to the account email includes all assigned values: links appear as claim links and codes as selectable text, each with its giveaway instructions. The participant is redirected to the assigned value from the selected redirect giveaway. If that giveaway is exhausted, the page confirms the claim without redirecting. If all giveaways are exhausted, no claim is made. Repeated claims keep the original values and do not queue another receipt.
+- Simplified-only offers remain hidden from the Overview tab and from the ordinary offers in the event builder. Event admins manage giveaway names, Markdown email instructions, code or link inventory, the redirect choice, checked-in guest list, redemption URL, and QR in Settings. The displayed and copied redemption link and both QR formats use the full public URL, including scheme and domain. The builder preserves its existing sidebar and Luma controls; Preview email opens a dialog with sample values. Authenticated attendees use `/events/:slug/redeem`.
+- A participant signs in or creates an account. A personal invitation identifies a checked-in guest. On the shared page a verified sign-in email matching the account and an unused guest entry selects that address automatically. Participants can enter a different Luma email directly. The manual path checks eligibility without sending a verification email.
+- Only pressing Claim credits consumes eligibility. It approves the application, records attendance and assigns one available value from each giveaway together. Exhausted giveaways are skipped. If all are exhausted, no claim is made.
+- A single giveaway opens its assigned link directly. When the event has several giveaways the success page shows all assigned links, codes and instructions, with the primary link first, including on repeat visits. Links open in separate tabs. One receipt to the account email includes all assigned values and instructions. Repeated claims keep the original values and do not queue another receipt.
 
 ## Compliance
 

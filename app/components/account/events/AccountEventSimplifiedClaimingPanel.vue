@@ -25,6 +25,17 @@ const apiFetch = useApiClient()
 const toast = useToast()
 const isAttendeeUploadPending = shallowRef(false)
 const attendeeUploadError = shallowRef('')
+interface AttendeePreview {
+  parsedRowCount: number
+  checkedInRowCount: number
+  eligibleCount: number
+  newCount: number
+  canEmail: boolean
+  availableSets: number
+}
+
+const preview = shallowRef<AttendeePreview | null>(null)
+const attendeeFile = shallowRef<File | null>(null)
 const attendeeFileInput = useTemplateRef<HTMLInputElement>('attendeeFileInput')
 const claimStatus = shallowRef(props.initialStatus)
 watch(() => props.initialStatus, (status) => {
@@ -60,34 +71,50 @@ function chooseAttendeeFile() {
   attendeeFileInput.value?.click()
 }
 
-async function importAttendees(event: Event) {
+function selectAttendees(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (!file) {
-    return
-  }
+  if (!file) return
+  attendeeFile.value = file
+  void importAttendees('preview')
+}
 
+function cancelImport() {
+  preview.value = null
+  attendeeFile.value = null
+  attendeeUploadError.value = ''
+}
+
+watch(() => props.eventId, cancelImport)
+
+async function importAttendees(action: 'preview' | 'import' | 'import_and_email') {
+  const file = attendeeFile.value
+  if (!file || isAttendeeUploadPending.value) return
   isAttendeeUploadPending.value = true
   attendeeUploadError.value = ''
   try {
     const body = new FormData()
     body.append('file', file)
-    const response = await apiFetch<ApiDataResponse<{
-      eligibleCount: number
-      attendeeCount: number
-    }>>(`/api/events/${props.eventId}/simplified-claiming/attendees/import`, {
-      method: 'POST',
-      body
-    })
+    body.append('action', action)
+    const response = await apiFetch<ApiDataResponse<AttendeePreview | { newCount: number, invitationCount: number }>>(
+      `/api/events/${props.eventId}/simplified-claiming/attendees/import`, { method: 'POST', body }
+    )
+    if (attendeeFile.value !== file) return
+    const result = response.data
+    if ('canEmail' in result) {
+      preview.value = result
+      return
+    }
+    cancelImport()
     toast.add({
-      title: 'Approved attendees imported',
-      description: `${response.data.eligibleCount} unique attendee${response.data.eligibleCount === 1 ? '' : 's'} added or refreshed.`,
+      title: `New attendees added · ${result.newCount}`,
+      description: result.invitationCount ? `Invitations queued · ${result.invitationCount}` : 'No invitations sent.',
       color: 'success'
     })
     emit('updated')
   } catch (caught) {
-    attendeeUploadError.value = normalizeApiError(caught).message
+    if (attendeeFile.value === file) attendeeUploadError.value = normalizeApiError(caught).message
   } finally {
     isAttendeeUploadPending.value = false
   }
@@ -241,16 +268,72 @@ function downloadQrSvg() {
           </template>
 
           <p class="text-sm text-muted">
-            Luma check-ins and approved attendees imported by CSV share one list. CSV import remains available at any time; duplicate emails are treated as one attendee.
+            Upload the full Luma guest CSV. Only approved guests with a check-in time qualify.
           </p>
           <input
             ref="attendeeFileInput"
             type="file"
             accept=".csv,text/csv"
             class="sr-only"
-            @change="importAttendees"
+            aria-label="Luma guest CSV"
+            @change="selectAttendees"
           >
-          <div>
+          <div
+            v-if="preview"
+            class="grid gap-3"
+          >
+            <div role="status">
+              <h4 class="font-medium">
+                {{ preview.newCount }} new · {{ preview.eligibleCount - preview.newCount }} already eligible
+              </h4>
+              <p class="text-sm text-muted">
+                {{ preview.parsedRowCount }} rows · {{ preview.parsedRowCount - preview.checkedInRowCount }} skipped ·
+                {{ preview.checkedInRowCount - preview.eligibleCount }} duplicates
+              </p>
+            </div>
+            <AppAlert
+              v-if="preview.newCount > preview.availableSets"
+              color="warning"
+              variant="soft"
+              :title="`Complete sets of credits left · ${preview.availableSets}`"
+            />
+            <p
+              v-if="preview.newCount"
+              class="text-sm text-toned"
+            >
+              {{ preview.canEmail
+                ? 'Only new attendees receive a personal link when you choose Import and email.'
+                : 'Open registration and prepare the giveaways to send invitations.' }}
+              Guests added without email won’t be invited on later imports.
+            </p>
+            <div class="flex flex-wrap gap-2">
+              <AppButton
+                v-if="preview.newCount && preview.canEmail"
+                :disabled="isAttendeeUploadPending"
+                @click="importAttendees('import_and_email')"
+              >
+                Import and email
+              </AppButton>
+              <AppButton
+                v-if="preview.eligibleCount"
+                color="neutral"
+                variant="outline"
+                :disabled="isAttendeeUploadPending"
+                @click="importAttendees('import')"
+              >
+                Import only
+              </AppButton>
+              <AppButton
+                color="neutral"
+                variant="ghost"
+                :disabled="isAttendeeUploadPending"
+                @click="cancelImport"
+              >
+                Cancel
+              </AppButton>
+            </div>
+          </div>
+          <div v-else>
             <AppButton
               type="button"
               color="neutral"

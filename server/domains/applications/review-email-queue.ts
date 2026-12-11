@@ -32,6 +32,7 @@ const participantNotificationEmailQueueMessageSchema = z.object({
 })
 
 export const applicationReviewEmailQueueMessageSchema = z.union([
+  z.object({ notificationType: z.literal('simplified_claim_invitations'), eventId: z.string().min(1) }),
   participantNotificationEmailQueueMessageSchema.extend({
     applicationId: z.string().trim().min(1),
     decision: z.enum(['approved', 'rejected']),
@@ -163,9 +164,11 @@ function isQueueProducerLike(value: unknown): value is QueueProducerLike {
 }
 
 export function getApplicationReviewEmailQueueProducer(event: H3Event) {
-  const config = resolveQueueRuntimeConfig(event)
+  return resolveReviewQueueProducer(resolveQueueRuntimeConfig(event), event.context.cloudflare?.env)
+}
+
+export function resolveReviewQueueProducer(config: ApplicationReviewEmailQueueRuntimeConfig, cloudflareEnv?: Record<string, unknown>) {
   const bindingName = getQueueBindingName(config)
-  const cloudflareEnv = event.context.cloudflare?.env as Record<string, unknown> | undefined
   const producerCandidate = cloudflareEnv?.[bindingName]
 
   if (isQueueProducerLike(producerCandidate)) {
@@ -220,7 +223,7 @@ export async function enqueueApplicationReviewEmailMessage(
   }
 }
 
-function shouldRetryDeliveryFailure(delivery: ParticipantNotificationEmailDeliveryResult) {
+export function shouldRetryDeliveryFailure(delivery: ParticipantNotificationEmailDeliveryResult) {
   if (delivery.status !== 'failed') {
     return false
   }
@@ -238,6 +241,7 @@ export async function processApplicationReviewEmailQueueMessage(
     runtimeConfig?: unknown
     cloudflareEnv?: Record<string, unknown>
     sendNotificationEmail?: typeof sendParticipantNotificationEmail
+    deliverInvitations?: (eventId: string) => Promise<void>
   }
 ): Promise<ApplicationReviewEmailQueueMessageOutcome> {
   const parsedMessage = applicationReviewEmailQueueMessageSchema.safeParse(message.body)
@@ -254,6 +258,17 @@ export async function processApplicationReviewEmailQueueMessage(
   }
 
   const config = resolveQueueRuntimeConfigFromUnknown(options?.runtimeConfig ?? {})
+  if ('notificationType' in parsedMessage.data && parsedMessage.data.notificationType === 'simplified_claim_invitations') {
+    try {
+      if (!options?.deliverInvitations) throw new Error('Missing invitation worker')
+      await options.deliverInvitations(parsedMessage.data.eventId)
+      message.ack()
+      return { messageId: message.id, action: 'ack', reason: 'invitations_processed', delivery: null }
+    } catch {
+      message.retry({ delaySeconds: getRetryDelaySeconds(config) })
+      return { messageId: message.id, action: 'retry', reason: 'invitations_retry', delivery: null }
+    }
+  }
   const sendNotificationEmail = options?.sendNotificationEmail ?? sendParticipantNotificationEmail
   const delivery = await sendNotificationEmail(
     { context: {} } as H3Event,
@@ -305,6 +320,7 @@ export async function processApplicationReviewEmailQueueBatch(
     cloudflareEnv?: Record<string, unknown>
     queueName?: string
     sendNotificationEmail?: typeof sendParticipantNotificationEmail
+    deliverInvitations?: (eventId: string) => Promise<void>
   }
 ) {
   const config = resolveQueueRuntimeConfigFromUnknown(options?.runtimeConfig ?? {})
@@ -324,7 +340,8 @@ export async function processApplicationReviewEmailQueueBatch(
     outcomes.push(await processApplicationReviewEmailQueueMessage(message, {
       runtimeConfig: options?.runtimeConfig ?? config,
       cloudflareEnv: options?.cloudflareEnv,
-      sendNotificationEmail: options?.sendNotificationEmail
+      sendNotificationEmail: options?.sendNotificationEmail,
+      deliverInvitations: options?.deliverInvitations
     }))
   }
 

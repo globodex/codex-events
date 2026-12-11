@@ -70,7 +70,7 @@ function selectMethod(method: 'regular' | 'simplified') {
       <AdminBuilderChoiceCard
         role="radio"
         label="Simplified claiming"
-        description="Eligible attendees scan a QR and confirm their email."
+        description="Checked-in guests claim from a QR code or a personal invitation."
         :checked="isSimplified"
         :disabled="!canChooseSimplified && !isSimplified"
         @click="selectMethod('simplified')"

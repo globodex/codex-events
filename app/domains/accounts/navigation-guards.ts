@@ -33,6 +33,7 @@ export function isClientRenderedAuthenticatedShellPath(path: string) {
     || path.startsWith('/account/')
     || path === '/admin'
     || path.startsWith('/admin/')
+    || /^\/events\/[^/]+\/redeem\/?$/.test(path)
     || path === '/prize-redemptions'
     || path.startsWith('/prize-redemptions/')
 }
