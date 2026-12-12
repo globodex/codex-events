@@ -80,7 +80,7 @@ Create or choose an Auth0 tenant for production.
 
 Create or choose a **Regular Web Application** for Codex Events. (The Auth0-created default application is usually a Regular Web Application and you can use it if you are comfortable dedicating it to this platform.)
 
-Enable a standard Auth0 database connection for the application. The default name is `Username-Password-Authentication`. Allow signup and use email as the only required identifier. The deploy workflow configures Universal Login to ask for the email first. It enables one-time codes as the default on this same connection and keeps password login available. Both new and returning participants can use the same screen. The login profile applies to the whole tenant. Use a dedicated tenant for each deployment.
+Enable a standard Auth0 database connection for the application. The default name is `Username-Password-Authentication`. Allow signup and use email as the only required identifier.
 
 To offer Google sign-in, create a Google OAuth 2.0 Web application in Google Cloud and add the Auth0 login-domain callback URL as an authorized redirect URI:
 
@@ -129,7 +129,7 @@ Grant these Management API scopes:
 
 ### 3.4 Account emails
 
-Configure an email provider in each Auth0 tenant before accepting registrations. Auth0 sends sign-in codes, account verification and password-reset emails separately from the platform's Cloudflare email queues. Test code delivery to a controlled address and confirm that a returning participant can still use a password. Auth0's built-in email provider is for testing and is not suitable for production.
+Configure an email provider in each Auth0 tenant before accepting registrations. Auth0 sends account verification and password-reset emails separately from the platform's Cloudflare email queues. Auth0's built-in email provider is for testing and is not suitable for production.
 
 After enabling your sending domain in Cloudflare Email Service, create a dedicated account API token with only **Email Sending: Edit**. In Auth0's email-provider settings, enable **Custom SMTP** with:
 

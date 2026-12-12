@@ -3,7 +3,7 @@ export const accountDashboardHref = '/account'
 export const accountRegisterHref = '/account/register'
 export const accountSettingsHref = '/account/settings'
 
-export type OriginalSignInMethod = 'email' | 'Google' | 'GitHub'
+export type OriginalSignInMethod = 'your password' | 'Google' | 'GitHub'
 
 export function normalizeAuthReturnTo(returnTo: string | null | undefined, fallback = '/') {
   const normalizedReturnTo = returnTo?.trim() || fallback

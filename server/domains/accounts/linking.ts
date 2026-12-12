@@ -236,7 +236,7 @@ export async function findRegistrationLinkTarget(database: AppDatabase, secondar
 
 function signInMethod(subject: string): OriginalSignInMethod | undefined {
   switch (provider(subject)) {
-    case 'auth0': return 'email'
+    case 'auth0': return 'your password'
     case 'google-oauth2': return 'Google'
     case 'github': return 'GitHub'
   }

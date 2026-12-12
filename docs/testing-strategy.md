@@ -134,7 +134,7 @@ logout, account linking, management automation, and email verification is
 covered by focused unit and integration tests. The local persona suite does not
 claim to test Auth0-hosted pages or tenant behavior.
 
-The account-link integration suite runs the Auth0 SDK and checked-in post-login Action against an in-process synthetic provider. It exercises each order of email, Google and GitHub, exact subjects, fresh sign-ins, denied proof and platform alias persistence. A separate path verifies the original connection and event destination without linking. The browser fixture checks both choices before consent. Hosted checks cover one-time codes on the existing database connection, signup, password access and social sign-in using controlled test accounts.
+The account-link integration suite runs the Auth0 SDK and checked-in post-login Action against an in-process synthetic provider. It exercises each order of password, Google and GitHub, exact subjects, fresh sign-ins, denied proof and platform alias persistence. A separate path verifies the original connection and event destination without linking. The browser fixture checks both choices before consent. Hosted checks cover signup, password access and social sign-in using controlled test accounts.
 
 ## Fixture Bootstrap
 

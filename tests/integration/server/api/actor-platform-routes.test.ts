@@ -2860,7 +2860,7 @@ describe('TASK-3.5 actor-facing API routes', () => {
       error: {
         code: 'platform_account_sign_in_required',
         details: {
-          originalMethod: 'email'
+          originalMethod: 'your password'
         }
       }
     })

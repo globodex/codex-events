@@ -16,6 +16,6 @@ Feature: Email confirmation during account registration
     Then the "<intent>" request includes my original event registration page
 
     Examples:
-      | button               | intent  |
-      | Continue with email  | sign-in |
-      | Link sign-in methods | link    |
+      | button                      | intent  |
+      | Continue with your password | sign-in |
+      | Link sign-in methods        | link    |

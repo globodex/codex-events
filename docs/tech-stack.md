@@ -69,7 +69,7 @@ This document defines the canonical technology stack for the Codex event platfor
 ## Architecture Notes
 
 - Auth0 is responsible for authentication and identity.
-- Auth0 Universal Login collects the email first and defaults to a one-time email code on the existing database connection. Passwords remain available on that connection. Google and GitHub use their own connections.
+- Auth0 Universal Login supports passwords on the database connection. Google and GitHub use their own connections.
 - Application authorization remains in the platform database through event roles, team roles, approvals, and related business rules.
 - `Cloudflare D1` is the primary relational database.
 - Meetup talk proposals and their decision-delivery state remain private canonical data in D1. Cloudflare Queue messages reference proposal records and never make proposal bodies public or synchronize agenda entries.

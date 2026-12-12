@@ -114,7 +114,7 @@ async function scenario(primary: string, secondary: string) {
 
 describe('registration account linking with synthetic Auth0 identities', () => {
   test.each([
-    [password, github, 'email', 'fixture-password'],
+    [password, github, 'your password', 'fixture-password'],
     [google, password, 'Google', 'fixture-google'],
     [github, google, 'GitHub', 'fixture-github']
   ])('the original %s login can resume a claim without linking', async (primary, secondary, method, connection) => {

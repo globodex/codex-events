@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-12T13:59:04Z'
-updated_date: '2026-12-12T14:08:06Z'
+updated_date: '2026-12-12T14:41:29Z'
 labels:
   - auth0
   - registration
@@ -34,7 +34,7 @@ Participants with an existing account need to return to the event without rememb
 - [x] #2 Code behavior matches canonical docs
 - [x] #3 Relevant validation commands pass
 - [x] #4 Tests were added or updated when behavior changed
-- [ ] #5 Test gaps are documented when automation is not practical
+- [x] #5 Test gaps are documented when automation is not practical
 - [x] #6 Config and developer workflow docs were updated when setup changed
 - [x] #7 Auth and permissions changes follow the documented platform model
 - [ ] #8 Risks and follow ups are recorded in the task summary
@@ -43,5 +43,5 @@ Participants with an existing account need to return to the event without rememb
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-Reuse Universal Login and the existing database connection. Preserve password settings and default to an email code. The registration page uses its existing form and AppButton controls. The registration email composable reads a verified match before consent. The server independently selects the connection and verifies the participant's choice. Linking requires fresh proof and a provider receipt. Local checks passed for lint, typecheck, 736 unit tests, 830 integration tests, the updated 76-test auth subset and 162 browser scenarios. The synthetic provider covers all six sign-in orders. Hosted verification follows the test deployment.
+Before consent, a participant with a verified address and exactly one existing account may choose the original sign-in or explicitly request linking. Both options retain the event destination. The server verifies both identities and the provider receipt for a link. The deployed test tenant rejected email OTP on its existing password connection with operation_not_supported in run 48983623193. Signup verification by code is a separate setting. An independent passwordless connection would create separate identities. Do not equate an email match with ownership of the original account. The hosted database-code flow could not be exercised. Six provider orders, original sign-in without linking, denied proof and preserved registration are covered by automated fixtures.
 <!-- SECTION:NOTES:END -->

@@ -47,6 +47,7 @@ export async function createLinkProvider(primary: string, secondary: string) {
       case '/jwks': return Response.json({ keys: [{ ...jwk, kid: 'fixture', alg: 'RS256', use: 'sig' }] })
       case '/oauth/token': {
         if (request.headers.get('content-type') === 'application/json') {
+          if ((await request.json()).scope !== 'read:users update:users') throw new Error('Unexpected management scopes')
           return Response.json({ access_token: 'fixture-management-token' })
         }
         const params = new URLSearchParams(await request.text())

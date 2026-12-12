@@ -1,8 +1,5 @@
 import 'dotenv/config'
 
-import { isDeepStrictEqual } from 'node:util'
-import { defu } from 'defu'
-
 import { resolveAuth0AccountLinkChallengeSecret } from './generated-secrets'
 
 type CommandMode = 'apply' | 'check'
@@ -421,6 +418,7 @@ async function getManagementToken(event) {
       grant_type: 'client_credentials',
       client_id: requireSecret(event, 'MANAGEMENT_API_CLIENT_ID'),
       client_secret: requireSecret(event, 'MANAGEMENT_API_CLIENT_SECRET'),
+      scope: 'read:users update:users',
       audience: managementDomain + '/api/v2/'
     })
   });
@@ -1439,7 +1437,7 @@ async function ensureMcpDefaultClientGrant(config: TenantConfig, token: string, 
 async function getConnection(config: TenantConfig, token: string, connectionName: string) {
   const query = new URLSearchParams({
     name: connectionName,
-    fields: 'id,name,strategy',
+    fields: 'id,name,strategy,is_domain_connection',
     include_fields: 'true'
   })
   const response = await auth0ManagementRequest(
@@ -1450,71 +1448,6 @@ async function getConnection(config: TenantConfig, token: string, connectionName
   )
   const connections = await response.json() as Auth0Connection[]
   return connections.find(connection => connection.name === connectionName) ?? null
-}
-
-const emailCodeOptions = {
-  authentication_methods: {
-    password: { enabled: true },
-    email_otp: { enabled: true }
-  },
-  attributes: {
-    email: {
-      identifier: { active: true, default_method: 'email_otp' },
-      unique: true,
-      profile_required: true,
-      signup: { status: 'required', verification: { active: true } },
-      verification_method: 'otp'
-    }
-  }
-}
-
-export async function ensureEmailCodeLogin(config: TenantConfig, token: string, mode: CommandMode, failures: string[]) {
-  const connection = await getConnection(config, token, config.databaseConnectionName)
-  if (connection?.strategy !== 'auth0') {
-    failures.push('Email codes require an Auth0 database connection.')
-    return
-  }
-
-  const path = `/api/v2/connections/${encodeURIComponent(connection.id)}`
-  const readOptions = async () => {
-    const response = await auth0ManagementRequest(config, token, path + '?fields=options', { method: 'GET' })
-    const { options } = await response.json() as { options?: Record<string, unknown> }
-    if (!options || options.enabledDatabaseCustomization || options.requires_username || options.disable_signup) {
-      throw new Error('Email code login requires a standard database with email signup enabled.')
-    }
-    return options
-  }
-  let options = await readOptions()
-  const readPrompts = async () => {
-    const response = await auth0ManagementRequest(config, token, '/api/v2/prompts', { method: 'GET' })
-    const prompts = await response.json() as { identifier_first?: boolean, universal_login_experience?: string }
-    return prompts.identifier_first && prompts.universal_login_experience === 'new'
-  }
-  let emailFirst = await readPrompts()
-  if (!emailFirst && mode === 'apply') {
-    await auth0ManagementRequest(config, token, '/api/v2/prompts', {
-      method: 'PATCH',
-      body: JSON.stringify({ universal_login_experience: 'new', identifier_first: true })
-    })
-    emailFirst = await readPrompts()
-  }
-  if (!emailFirst) {
-    failures.push('Universal Login must ask for the identifier first.')
-    return
-  }
-
-  // Auth0 replaces the full options object on PATCH. Preserve the password policy and other settings.
-  const desired = defu(emailCodeOptions, options)
-  if (mode === 'apply' && !isDeepStrictEqual(options, desired)) {
-    await auth0ManagementRequest(config, token, path, {
-      method: 'PATCH',
-      body: JSON.stringify({ options: desired })
-    })
-    options = await readOptions()
-  }
-  if (!isDeepStrictEqual(options, defu(emailCodeOptions, options))) {
-    failures.push('Auth0 did not confirm email codes as the default with passwords enabled.')
-  }
 }
 
 async function ensureDomainConnection(options: {
@@ -2284,7 +2217,6 @@ export async function main() {
     await ensureMcpTenantSettings(config, managementToken, mode, failures)
     await ensureTrustedMcpCimdClients(config, managementToken, mode, failures)
     await ensureMcpDomainConnections(config, managementToken, mode, failures)
-    await ensureEmailCodeLogin(config, managementToken, mode, failures)
     await ensureBranding(config, managementToken, mode, failures)
     await ensureUniversalLogin(config, managementToken, mode, failures)
     const action = await ensureAction(config, managementToken, mode, failures)

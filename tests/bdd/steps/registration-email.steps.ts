@@ -104,7 +104,7 @@ Given('I open an event with a second sign-in method', async ({ page }) => {
   const [cookie] = personaStorageState('regular_user').cookies
   await page.context().addCookies([{ ...cookie!, value: 'link-participant@bdd.codex-events.test' }])
   await page.route('**/api/account/email-verification', route => route.fulfill({
-    json: { data: { verified: true, originalMethod: 'email' } }
+    json: { data: { verified: true, originalMethod: 'your password' } }
   }))
   await page.route('**/auth/link/start', async (route) => {
     const request = route.request()

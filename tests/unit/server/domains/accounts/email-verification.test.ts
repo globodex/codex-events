@@ -126,6 +126,7 @@ describe('Auth0 email verification utilities', () => {
     expect(requests).toHaveLength(3)
     expect(requests[0]?.url).toBe('https://codex-events-test.eu.auth0.com/oauth/token')
     expect(String(requests[0]?.init?.body)).toContain('grant_type=client_credentials')
+    expect(new URLSearchParams(String(requests[0]?.init?.body)).get('scope')).toBe('read:users update:users')
     expect(String(requests[0]?.init?.body)).toContain('audience=https%3A%2F%2Fcodex-events-test.eu.auth0.com%2Fapi%2Fv2%2F')
     const profileUrl = new URL(requests[1]!.url)
     expect(profileUrl.pathname).toBe('/api/v2/users/auth0%7Cuser_1')

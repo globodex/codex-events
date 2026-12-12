@@ -160,6 +160,7 @@ async function getAuth0ManagementAccessToken(options: {
       grant_type: 'client_credentials',
       client_id: options.config.managementClientId,
       client_secret: options.config.managementClientSecret,
+      scope: 'read:users update:users',
       audience: `${options.config.baseUrl}/api/v2/`
     })
   })
