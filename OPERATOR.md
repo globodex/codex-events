@@ -92,7 +92,7 @@ To offer Google sign-in, create a Google OAuth 2.0 Web application in Google Clo
 https://auth.<BASE_DOMAIN>/login/callback
 ```
 
-Use the explicit `AUTH0_CUSTOM_DOMAIN` instead of `auth.<BASE_DOMAIN>` when configured. Create the Google social connection in Auth0, store the Google client ID and secret there, and set `AUTH0_GOOGLE_CONNECTION_NAME` to its Auth0 connection name (normally `google-oauth2`). Do the same for an optional GitHub social connection with `AUTH0_GITHUB_CONNECTION_NAME` (normally `github`). The deploy workflow uses these connection names for the participant's account-linking sign-ins. The Auth0 bootstrap verifies the strategy of each social connection it receives and enables domain-level access for the Codex Events application and strict third-party MCP OAuth clients. Provider credentials stay in Auth0.
+Use the explicit `AUTH0_CUSTOM_DOMAIN` instead of `auth.<BASE_DOMAIN>` when configured. Create the Google social connection in Auth0, store the Google client ID and secret there, and set `AUTH0_GOOGLE_CONNECTION_NAME` to its Auth0 connection name (normally `google-oauth2`). Do the same for an optional GitHub social connection with `AUTH0_GITHUB_CONNECTION_NAME` (normally `github`). Enable each selected connection for the Codex Events application. The sign-in form and account linking use these names. The deployment workflows also enable the password database and configured Google connection for third-party MCP OAuth clients. Provider credentials stay in Auth0.
 
 The deploy workflow configures the application's callback URLs, logout URLs, web origins, login URI, Universal Login branding, signup prompt behavior, and post-login Action — you do not set these by hand.
 
@@ -394,7 +394,7 @@ As the first platform admin, use the platform admin workspace to:
 - `/privacy-policy` shows your Privacy Policy.
 - `/terms-and-conditions` shows your Platform Terms.
 - `/imprint` shows your operator information.
-- `/auth/login` opens Auth0 on `https://auth.<BASE_DOMAIN>` (or your `AUTH0_CUSTOM_DOMAIN`).
+- `/auth/login` opens the Codex Events sign-in form. Enter a test address and choose **Email me a code**. Verify that the code arrives and that Auth0 asks for it on `https://auth.<BASE_DOMAIN>` (or your `AUTH0_CUSTOM_DOMAIN`).
 - The first platform admin can open `/account/platform-settings?tab=platform-admins`.
 - The first platform admin can create an event.
 - MCP Inspector discovers OAuth from `https://<BASE_DOMAIN>/mcp`, uses its
