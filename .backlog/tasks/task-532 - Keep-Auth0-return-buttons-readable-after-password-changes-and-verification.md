@@ -1,11 +1,11 @@
 ---
 id: TASK-532
 title: Keep Auth0 return buttons readable after password changes and verification
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-12T11:47:58Z'
-updated_date: '2026-12-12T11:58:50Z'
+updated_date: '2026-12-12T12:20:41Z'
 labels: []
 dependencies: []
 modified_files:
@@ -56,11 +56,15 @@ A participant saw an apparently blank button and an old sign-in URL on Auth0’s
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-Live sign-in HTML and deployment logs confirmed that both tenants keep older templates when Auth0 returns HTTP 402. Production forces dark text on return links. Test forces white on secondary submit actions. The editable template now leaves label colors to the theme. A per-environment primary button fill lets operators pair a lighter background with dark text without changing ordinary links. The reset prompt updates separately and keeps unrelated custom text. No identity or permission rules change.
+Both tenants retain their existing page templates because Auth0 returns HTTP 402 for the template API. Production forces dark text on return links. Test forces white on secondary submit actions. The editable template leaves action colors to the theme. The production environment uses AUTH0_BRANDING_PRIMARY_BUTTON_COLOR=#13a688 with #030213 labels. Test retains its prior theme. No identity or permission rules changed.
 
-Checked the anonymous sign-in, signup and password request pages on both hosts. Reproduced reset, verification and consent controls locally using the production stylesheet. The proposed #13a688 fill with #030213 labels raised return-link contrast from 1.00 to 6.69 and kept it above 5.0 on hover. Checked keyboard focus and the reset preview down to 320px. No real reset ticket, account change or email was used. The locked test template still overrides Google and return actions in the hosted test UI until Auth0 allows a template change.
+Lint, typecheck, 735 unit tests, 823 integration tests, 161 browser tests and git diff --check passed. Code hygiene reported no findings in the edited lines. The regression test exercises a locked template, applies the theme and prompt twice and checks that unrelated settings survive.
 
-All local checks passed. Lint, typecheck, 735 unit tests, 823 integration tests, 161 browser tests and git diff --check succeeded. Code hygiene reported no findings in the edited lines. The regression test exercises a 402 from Auth0, applies the theme and prompt twice and checks that unrelated settings survive. The old login URL still redirects to the current sign-in page.
-
-For the production rollout set AUTH0_BRANDING_PRIMARY_BUTTON_COLOR to #13a688 in the production GitHub environment. Leave the test variable unset because its locked template forces white primary text. Confirm the button colors in the hosted login page and the reset prompt update in deployment logs. A real password change was outside the local checks.
+Test run 48971861992 and production release run 48973210801 both verified the updated reset success and error text. Sign-in, sign-up and password recovery were checked on the hosted pages at 375px and 720px. Reset confirmation, verification and consent controls were reproduced locally with the deployed stylesheet. Return-link contrast rose from 1.00 to 6.69 and stayed above 5.0 on hover. Checked keyboard focus and the preview down to 320px. No real password was changed.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Released v1.39.1. The production theme keeps the return label readable and reset prompts use the configured sign-in URL even when the template is locked. The test tenant still needs its locked template cleared to restore Google and return labels. The production login page also reports an existing development-key warning. Provider credentials were unchanged.
+<!-- SECTION:FINAL_SUMMARY:END -->
