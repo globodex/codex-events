@@ -5,6 +5,7 @@ import {
   assertManagementAccessTokenScopes,
   buildDefaultBrandingTheme,
   buildUniversalLoginPageTemplate,
+  ensureEmailCodeLogin,
   ensureMcpDomainConnections,
   ensureTrustedMcpCimdClients,
   ensureUniversalLogin,
@@ -223,6 +224,48 @@ describe('auth0 bootstrap config', () => {
     }))
 
     expect(config.githubConnectionName).toBe('github')
+  })
+
+  test('enables codes on the existing connection once, preserving password policy and other authentication settings', async () => {
+    const config = resolveConfig(createAuth0BootstrapEnvironment())
+    const changes: string[] = []
+    let prompts = { identifier_first: false, universal_login_experience: 'new' }
+    let options = { passwordPolicy: 'good', authentication_methods: { passkey: { enabled: true } } }
+    vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+      const { pathname } = new URL(input)
+      if (init.method === 'PATCH') changes.push(pathname)
+      switch (pathname) {
+        case '/api/v2/connections':
+          return Response.json([{ id: 'existing', name: config.databaseConnectionName, strategy: 'auth0' }])
+        case '/api/v2/prompts':
+          if (init.body) prompts = JSON.parse(String(init.body))
+          return Response.json(prompts)
+        case '/api/v2/connections/existing':
+          if (init.body) options = JSON.parse(String(init.body)).options
+          return Response.json({ options })
+        default: throw new Error(pathname)
+      }
+    })
+    const failures: string[] = []
+    await ensureEmailCodeLogin(config, 'token', 'check', failures)
+    expect(changes).toEqual([])
+    expect(failures).toHaveLength(1)
+    failures.length = 0
+    await ensureEmailCodeLogin(config, 'token', 'apply', failures)
+    await ensureEmailCodeLogin(config, 'token', 'apply', failures)
+    await ensureEmailCodeLogin(config, 'token', 'check', failures)
+    expect(failures).toEqual([])
+    expect(changes).toEqual(['/api/v2/prompts', '/api/v2/connections/existing'])
+    expect(prompts.identifier_first).toBe(true)
+    expect(options).toMatchObject({
+      passwordPolicy: 'good',
+      authentication_methods: { passkey: { enabled: true }, password: { enabled: true }, email_otp: { enabled: true } },
+      attributes: { email: {
+        identifier: { active: true, default_method: 'email_otp' },
+        verification_method: 'otp',
+        signup: { status: 'required', verification: { active: true } }
+      } }
+    })
   })
 
   test('promotes configured identity connections without reading or updating provider options', async () => {

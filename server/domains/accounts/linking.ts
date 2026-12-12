@@ -1,4 +1,5 @@
 import type { H3Event } from 'h3'
+import type { OriginalSignInMethod } from '#shared/domains/accounts/auth-navigation'
 import type { AppDatabase } from '#server/database/client'
 import type { CookieHandler, CookieSerializeOptions, SessionConfiguration, SessionStore } from '@auth0/auth0-server-js'
 
@@ -226,14 +227,19 @@ export async function findRegistrationLinkTarget(database: AppDatabase, secondar
   const [target] = matches
   if (!target) return null
 
-  const primary = provider(target.primaryAuth0Subject)
-  const secondary = provider(secondaryAuth0Subject)
-  if (matches.length !== 1 || !(
-    (primary === 'auth0' && ['google-oauth2', 'github'].includes(secondary))
-    || (primary === 'google-oauth2' && secondary === 'auth0')
-  )) return 'conflict' as const
+  const originalMethod = signInMethod(target.primaryAuth0Subject)
+  const currentMethod = signInMethod(secondaryAuth0Subject)
+  if (matches.length !== 1 || !originalMethod || !currentMethod || originalMethod === currentMethod) return 'conflict' as const
 
-  return { ...target, email, secondaryAuth0Subject }
+  return { ...target, email, secondaryAuth0Subject, originalMethod }
+}
+
+function signInMethod(subject: string): OriginalSignInMethod | undefined {
+  switch (provider(subject)) {
+    case 'auth0': return 'email'
+    case 'google-oauth2': return 'Google'
+    case 'github': return 'GitHub'
+  }
 }
 
 async function matchesPlatformOwner(event: H3Event, challenge: LinkTarget) {
@@ -244,7 +250,7 @@ async function matchesPlatformOwner(event: H3Event, challenge: LinkTarget) {
   return !identity || identity.userId === target.userId
 }
 
-function proofConnection(event: H3Event, subject: string) {
+export function signInConnection(event: H3Event, subject: string) {
   const config = readLoginConfig(event)
   switch (provider(subject)) {
     case 'auth0': return config.databaseConnectionName
@@ -270,7 +276,7 @@ export async function startLinkStep(event: H3Event, target: LinkTarget & { retur
       redirect_uri: getPlatformAccountLinkCallbackUrl(event),
       ...(step === 'link'
         ? { codex_account_link: challenge.transactionId }
-        : { codex_account_proof: challenge.transactionId, connection: proofConnection(event, subject), prompt: 'login', max_age: 0 })
+        : { codex_account_proof: challenge.transactionId, connection: signInConnection(event, subject), prompt: 'login', max_age: 0 })
     }
   }, { event })
   await saveChallenge(event, challenge)
@@ -322,7 +328,7 @@ export async function advanceLink(event: H3Event, challenge: Challenge) {
 
   const authenticatedAt = claims.auth_time
   const proof = claims[accountLinkProofClaim] as { id?: string, connection?: string, connectionId?: string } | undefined
-  if (proof?.id !== challenge.transactionId || proof.connection !== proofConnection(event, expected)
+  if (proof?.id !== challenge.transactionId || proof.connection !== signInConnection(event, expected)
     || typeof proof.connectionId !== 'string' || !proof.connectionId
     || typeof authenticatedAt !== 'number' || !Number.isSafeInteger(authenticatedAt)
     || authenticatedAt < challenge.startedAt || authenticatedAt > now()) {

@@ -3,6 +3,7 @@ import type { JWTPayload } from 'jose'
 
 import { accountLinkProofClaim, accountLinkReceiptClaim } from '../../../../server/domains/accounts/linking'
 import registration from '../../../../server/api/account/registration.post'
+import verification from '../../../../server/api/account/email-verification.get'
 import session from '../../../../server/api/session.get'
 import start from '../../../../server/routes/auth/link/start.post'
 import login from '../../../../server/routes/auth/link/login'
@@ -11,9 +12,10 @@ import complete from '../../../../server/routes/auth/link/complete'
 import { eventRoleAssignments, events, platformDocuments, userApplications, userAuthIdentities, userPlatformDocumentAcceptances, users } from '../../../../server/database/schema'
 import { createApiRouteTestHarness } from '../../../support/backend/api-route'
 import { stubAuth0Session } from '../../../support/backend/runtime'
-import { createLinkProvider, fixtureEmail, linkClientId, linkSecret, linkTenant } from '../../../support/backend/account-link-provider'
+import { connectionNames, createLinkProvider, fixtureEmail, linkClientId, linkSecret, linkTenant } from '../../../support/backend/account-link-provider'
 
 const google = 'google-oauth2|fixture-google'
+const github = 'github|fixture-github'
 const password = 'auth0|fixture-password'
 const returnTo = '/events/fixture/register?from=invitation'
 const harnesses: Array<ReturnType<typeof createApiRouteTestHarness>> = []
@@ -26,6 +28,7 @@ async function scenario(primary: string, secondary: string) {
   const app = createApiRouteTestHarness({
     routes: [
       { method: 'post', path: '/api/account/registration', handler: registration },
+      { method: 'get', path: '/api/account/email-verification', handler: verification },
       { method: 'get', path: '/api/session', handler: session },
       { method: 'post', path: '/auth/link/start', handler: start },
       { method: 'get', path: '/auth/link/login', handler: login },
@@ -36,7 +39,7 @@ async function scenario(primary: string, secondary: string) {
     runtimeConfig: { auth0: {
       appBaseUrl: 'http://localhost', domain: linkTenant, clientId: linkClientId, clientSecret: 'fixture-client-secret',
       sessionSecret: 'fixture encryption key used only in the local test', accountLinkChallengeSecret: linkSecret,
-      databaseConnectionName: 'fixture-password', googleConnectionName: 'fixture-google'
+      databaseConnectionName: 'fixture-password', googleConnectionName: 'fixture-google', githubConnectionName: 'fixture-github'
     } },
     autoAcceptCurrentPlatformDocuments: false
   })
@@ -74,8 +77,8 @@ async function scenario(primary: string, secondary: string) {
       method: 'POST', body: JSON.stringify({ privacyPolicyDocumentId: 'privacy_policy', platformTermsDocumentId: 'platform_terms', returnTo })
     })
     expect(response.status).toBe(409)
-    expect((await response.json()).error.code).toBe('platform_account_link_required')
-    return (await visit('/auth/link/start', { method: 'POST', body: JSON.stringify({ returnTo }) })).headers.get('location')!
+    expect((await response.json()).error.code).toBe('platform_account_sign_in_required')
+    return (await visit('/auth/link/start', { method: 'POST', body: JSON.stringify({ returnTo, intent: 'link' }) })).headers.get('location')!
   }
   async function exchange(resultPath: string) {
     const callback = await visit(resultPath)
@@ -94,7 +97,7 @@ async function scenario(primary: string, secondary: string) {
     return exchange(tx.callback())
   }
   async function approvedTransaction() {
-    const connection = (subject: string) => subject.startsWith('auth0|') ? 'fixture-password' : 'fixture-google'
+    const connection = (subject: string) => connectionNames[subject.split('|')[0]!]!
     const next = await proof(await startRecovery(), secondary, connection(secondary))
     const authorize = await proof(next, primary, connection(primary))
     const tx = idp.transaction(authorize, primary)
@@ -111,8 +114,39 @@ async function scenario(primary: string, secondary: string) {
 
 describe('registration account linking with synthetic Auth0 identities', () => {
   test.each([
+    [password, github, 'email', 'fixture-password'],
+    [google, password, 'Google', 'fixture-google'],
+    [github, google, 'GitHub', 'fixture-github']
+  ])('the original %s login can resume a claim without linking', async (primary, secondary, method, connection) => {
+    const flow = await scenario(primary, secondary)
+    const check = await flow.visit('/api/account/email-verification')
+    expect(await check.json()).toEqual({ data: { verified: true, originalMethod: method } })
+    const startInteractiveLogin = vi.fn(async () => new URL('https://' + linkTenant + '/authorize'))
+    vi.stubGlobal('useAuth0', () => ({
+      getSession: async () => ({ user: { sub: secondary, email: fixtureEmail, email_verified: true } }),
+      startInteractiveLogin
+    }))
+    const response = await flow.visit('/auth/link/start', {
+      method: 'POST',
+      body: JSON.stringify({ intent: 'sign-in', returnTo: '/events/fixture/redeem', connection: 'untrusted' })
+    })
+    expect(response.status).toBe(303)
+    expect(response.headers.get('set-cookie')).toBeNull()
+    expect(startInteractiveLogin).toHaveBeenCalledWith({
+      appState: { returnTo: 'http://localhost/events/fixture/redeem' },
+      authorizationParams: { connection, login_hint: fixtureEmail, prompt: 'login' }
+    })
+    expect(flow.idp.linkRequests).toHaveLength(0)
+    expect(await flow.app.database.select().from(userAuthIdentities)).toHaveLength(1)
+  })
+
+  test.each([
     [google, password],
-    [password, google]
+    [password, google],
+    [github, password],
+    [password, github],
+    [github, google],
+    [google, github]
   ])('both sign-ins retain the original %s registration, roles, consent and event destination', async (primary, secondary) => {
     const flow = await scenario(primary, secondary)
     const { tx, html } = await flow.approvedTransaction()
@@ -153,12 +187,20 @@ describe('registration account linking with synthetic Auth0 identities', () => {
     expect(await flow.app.database.select().from(userAuthIdentities)).toHaveLength(1)
   })
 
+  test('a matching email without a participant choice cannot start linking', async () => {
+    const flow = await scenario(google, password)
+    const attempt = await flow.visit('/auth/link/start', { method: 'POST' })
+    expect(attempt.headers.get('location')).toContain('linkingError=invalid')
+    expect(flow.idp.linkRequests).toHaveLength(0)
+  })
+
   test('an ambiguous platform email cannot start recovery', async () => {
     const flow = await scenario(google, password)
     await flow.app.database.insert(users).values({ id: 'other', auth0Subject: 'google-oauth2|other', email: fixtureEmail, displayName: 'Other Fixture' })
+    expect(await (await flow.visit('/api/account/email-verification')).json()).toEqual({ data: { verified: true } })
     const response = await flow.visit('/api/account/registration', { method: 'POST', body: '{}' })
     expect((await response.json()).error.code).toBe('platform_account_email_conflict')
-    const attempted = await flow.visit('/auth/link/start', { method: 'POST', body: JSON.stringify({ returnTo }) })
+    const attempted = await flow.visit('/auth/link/start', { method: 'POST', body: JSON.stringify({ returnTo, intent: 'sign-in' }) })
     expect(attempted.headers.get('location')).toContain('linkingError=invalid')
     expect(flow.idp.linkRequests).toHaveLength(0)
   })

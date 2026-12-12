@@ -10,7 +10,11 @@ export const linkClientId = 'account-link-fixture'
 export const fixtureEmail = 'participant@example.test'
 const issuer = 'https://' + linkTenant + '/'
 export const linkSecret = 'synthetic account-link challenge secret for tests'
-export const connectionNames: Record<string, string> = { 'auth0': 'fixture-password', 'google-oauth2': 'fixture-google' }
+export const connectionNames: Record<string, string> = {
+  'auth0': 'fixture-password',
+  'google-oauth2': 'fixture-google',
+  'github': 'fixture-github'
+}
 
 function identity(subject: string) {
   const [provider, userId] = subject.split('|')

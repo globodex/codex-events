@@ -2858,9 +2858,9 @@ describe('TASK-3.5 actor-facing API routes', () => {
     expect(response.status).toBe(409)
     expect(await response.json()).toMatchObject({
       error: {
-        code: 'platform_account_link_required',
+        code: 'platform_account_sign_in_required',
         details: {
-          email: 'existing-user@example.com'
+          originalMethod: 'email'
         }
       }
     })
@@ -2876,6 +2876,7 @@ describe('TASK-3.5 actor-facing API routes', () => {
     }
     const harness = createApiRouteTestHarness({
       routes: [
+        { method: 'get', path: '/api/account/email-verification', handler: accountEmailVerificationGetHandler },
         { method: 'post', path: '/api/account/registration', handler: accountRegistrationPostHandler }
       ],
       sessionUser,
@@ -2913,6 +2914,8 @@ describe('TASK-3.5 actor-facing API routes', () => {
       }
     ])
 
+    const check = await harness.request('/api/account/email-verification')
+    expect(await check.json()).toEqual({ data: { verified: false } })
     const response = await harness.request('/api/account/registration', {
       method: 'POST',
       body: JSON.stringify({

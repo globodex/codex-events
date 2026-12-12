@@ -28,6 +28,9 @@ const returnTo = computed(() => normalizeAuthReturnTo(
 const { actor, status, refresh, error: sessionError } = useAccountBootstrap()
 const {
   emailToConfirm,
+  originalMethod,
+  checkingAccount,
+  refreshAccount,
   confirmationRequired: identityEmailUnverified,
   checking: checkingEmailConfirmation,
   checkError: emailConfirmationError,
@@ -47,7 +50,6 @@ const platformLegalSettingsHref = '/account/platform-settings?tab=legal'
 const privacyAccepted = ref(false)
 const termsAccepted = ref(false)
 const submitAttempted = ref(false)
-const accountLinkRequired = ref(false)
 const registrationCompletedTransition = ref<AccountRegistrationCompletedTransition | null>(null)
 const submitState = reactive({
   pending: false,
@@ -106,13 +108,12 @@ const missingConsentDocuments = computed(() => [
 const isSubmitLocked = computed(() =>
   submitState.pending || Boolean(registrationCompletedTransition.value)
 )
-const recoveringAccount = computed(() => actor.value?.kind === 'authenticated_identity' && (accountLinkRequired.value || linkingError.value))
-const retryingLink = computed(() => linkingError.value?.code === 'retry')
+const retryingLink = computed(() => actor.value?.kind === 'authenticated_identity' && linkingError.value?.code === 'retry')
 const accountRegistrationIntro = computed(() => {
-  if (recoveringAccount.value) {
+  if (originalMethod.value || retryingLink.value) {
     return {
-      title: 'Link your sign-in methods',
-      description: linkingError.value?.message ?? 'Sign in with the method you just used, then the one you originally registered with. Both will open your existing account.'
+      title: 'Continue to your existing account',
+      description: linkingError.value?.message ?? `You used ${originalMethod.value} for this account. You can also link both sign-in methods by confirming each one.`
     }
   }
   return actor.value && platformDocumentsUnavailable.value ? missingDocumentsCopy.value.intro : getAccountRegistrationIntro()
@@ -168,7 +169,7 @@ async function submitInitialPlatformSetupAccount() {
   } catch (error) {
     const apiError = normalizeApiError(error)
 
-    accountLinkRequired.value = apiError.code === 'platform_account_link_required'
+    if (apiError.code === 'platform_account_sign_in_required') await refreshAccount()
     if (apiError.code === 'identity_email_unverified') {
       clearConfirmation()
     }
@@ -248,7 +249,7 @@ async function submitPlatformConsent() {
   } catch (error) {
     const apiError = normalizeApiError(error)
 
-    accountLinkRequired.value = apiError.code === 'platform_account_link_required'
+    if (apiError.code === 'platform_account_sign_in_required') await refreshAccount()
     if (apiError.code === 'identity_email_unverified') {
       clearConfirmation()
     }
@@ -331,7 +332,7 @@ useSeoMeta({
       />
 
       <AppAlert
-        v-else-if="status !== 'success' || documentsStatus !== 'success'"
+        v-else-if="status !== 'success' || documentsStatus !== 'success' || checkingAccount"
         color="neutral"
         variant="soft"
         title="Loading account registration"
@@ -339,10 +340,10 @@ useSeoMeta({
       />
 
       <form
-        v-else-if="recoveringAccount"
+        v-else-if="originalMethod || retryingLink"
         :action="retryingLink ? '/auth/link/complete' : '/auth/link/start'"
         :method="retryingLink ? 'get' : 'post'"
-        class="space-y-4"
+        class="flex flex-col gap-3 sm:flex-row"
       >
         <input
           type="hidden"
@@ -350,7 +351,17 @@ useSeoMeta({
           :value="returnTo"
         >
         <AppButton
+          v-if="!retryingLink"
           type="submit"
+          name="intent"
+          value="sign-in"
+        >
+          Continue with {{ originalMethod }}
+        </AppButton>
+        <AppButton
+          type="submit"
+          name="intent"
+          value="link"
           color="neutral"
           variant="solid"
         >

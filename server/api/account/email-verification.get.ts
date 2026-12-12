@@ -1,5 +1,7 @@
 import { requireAuthenticatedActor } from '#server/auth/actor'
+import { getDatabase } from '#server/database/client'
 import { isRegistrationEmailVerified } from '#server/domains/accounts/email-verification'
+import { findRegistrationLinkTarget } from '#server/domains/accounts/linking'
 import { ApiError } from '#server/http/api-error'
 import { defineApiHandler } from '#server/http/api-handler'
 import { apiData } from '#server/http/api-response'
@@ -16,7 +18,11 @@ export default defineApiHandler(async (h3Event) => {
     })
   }
 
-  return apiData({
-    verified: await isRegistrationEmailVerified(actor.sessionUser, useRuntimeConfig(h3Event))
-  })
+  const { email, sub } = actor.sessionUser
+  const verified = await isRegistrationEmailVerified(actor.sessionUser, useRuntimeConfig(h3Event))
+  if (!verified || !email) return apiData({ verified: false })
+
+  const target = await findRegistrationLinkTarget(getDatabase(h3Event), sub, email)
+  const originalMethod = target && target !== 'conflict' ? target.originalMethod : undefined
+  return apiData({ verified, originalMethod })
 })

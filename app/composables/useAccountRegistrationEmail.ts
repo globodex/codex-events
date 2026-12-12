@@ -1,6 +1,7 @@
 import type { Ref } from 'vue'
 import type { SessionActor } from '~/domains/accounts/session-actor'
 import type { ApiDataResponse } from '~/lib/api'
+import type { OriginalSignInMethod } from '#shared/domains/accounts/auth-navigation'
 
 import { useDocumentVisibility, useEventListener, useThrottleFn } from '@vueuse/core'
 import { getIdentityEmailVerificationResendErrorMessage } from '~/domains/accounts/registration'
@@ -10,29 +11,29 @@ const verificationPath = '/api/account/email-verification'
 
 export function useAccountRegistrationEmail(actor: Readonly<Ref<SessionActor | null>>) {
   const apiFetch = useApiClient()
-  const emailToConfirm = computed(() => {
+  const identityEmail = computed(() => {
     const identity = actor.value
-    return identity?.kind === 'authenticated_identity' && identity.sessionUser.email_verified !== true
-      ? identity.sessionUser.email?.trim() ?? ''
-      : ''
+    return identity?.kind === 'authenticated_identity' ? identity.sessionUser.email?.trim() ?? '' : ''
   })
-  const confirmationKey = computed(() => `account-registration-email:${actor.value?.sessionUser?.sub ?? ''}:${emailToConfirm.value}`)
+  const emailToConfirm = computed(() => actor.value?.sessionUser?.email_verified ? '' : identityEmail.value)
+  const confirmationKey = computed(() => `account-registration-email:${actor.value?.sessionUser?.sub ?? ''}:${identityEmail.value}`)
   const verification = useApiData(
     confirmationKey,
     async ({ apiFetch, signal }) => {
       const key = confirmationKey.value
-      if (!emailToConfirm.value) {
-        return { key, verified: false }
-      }
-      const { data } = await apiFetch<ApiDataResponse<{ verified: boolean }>>(verificationPath, { signal })
-      return { key, verified: data.verified }
+      if (!identityEmail.value) return { key, verified: false, originalMethod: undefined }
+      const { data } = await apiFetch<ApiDataResponse<{ verified: boolean, originalMethod?: OriginalSignInMethod }>>(
+        verificationPath, { signal }
+      )
+      return { key, ...data }
     },
-    { immediate: false, server: false }
+    { server: false }
   )
-  const confirmationRequired = computed(() => {
+  const currentResult = computed(() => {
     const result = verification.data.value
-    return Boolean(emailToConfirm.value) && !(result?.key === confirmationKey.value && result.verified)
+    return result?.key === confirmationKey.value ? result : null
   })
+  const confirmationRequired = computed(() => Boolean(emailToConfirm.value) && !currentResult.value?.verified)
   const resendState = reactive({ pending: false, sent: false, error: '' })
   const requests = useAbortableRequest()
 
@@ -58,7 +59,6 @@ export function useAccountRegistrationEmail(actor: Readonly<Ref<SessionActor | n
       checkVisibleConfirmation()
     }
   })
-  onMounted(checkConfirmation)
 
   async function resendConfirmation() {
     const key = confirmationKey.value
@@ -77,8 +77,7 @@ export function useAccountRegistrationEmail(actor: Readonly<Ref<SessionActor | n
 
       const apiError = normalizeApiError(error)
       if (apiError.code === 'identity_email_already_verified') {
-        verification.clear()
-        verification.data.value = { key, verified: true }
+        await verification.refresh()
       } else {
         resendState.error = getIdentityEmailVerificationResendErrorMessage(apiError)
       }
@@ -91,6 +90,9 @@ export function useAccountRegistrationEmail(actor: Readonly<Ref<SessionActor | n
 
   return {
     emailToConfirm,
+    originalMethod: computed(() => currentResult.value?.originalMethod),
+    checkingAccount: computed(() => Boolean(identityEmail.value) && !emailToConfirm.value && verification.pending.value),
+    refreshAccount: verification.refresh,
     confirmationRequired,
     checking: verification.pending,
     checkError: computed(() => verification.error.value && normalizeApiError(verification.error.value).message),

@@ -10,7 +10,12 @@ Feature: Email confirmation during account registration
       | registration-focus@bdd.codex-events.test   | window focus  |
       | registration-visible@bdd.codex-events.test | visibility    |
 
-  Scenario: Linking two sign-in methods keeps the participant's event destination
-    Given I reach platform consent from an event with a second sign-in method
-    When I continue from consent and choose to link my sign-in methods
-    Then the link request includes my original event registration page
+  Scenario Outline: An existing account can resume the event before consent
+    Given I open an event with a second sign-in method
+    When I choose "<button>" before consent
+    Then the "<intent>" request includes my original event registration page
+
+    Examples:
+      | button               | intent  |
+      | Continue with email  | sign-in |
+      | Link sign-in methods | link    |

@@ -363,9 +363,9 @@ async function assertPlatformAccountRegistrationAllowed(
   if (target && target !== 'conflict') {
     throw new ApiError({
       statusCode: 409,
-      code: 'platform_account_link_required',
-      message: 'Sign in with both methods to link them to your existing account.',
-      details: { email: target.email }
+      code: 'platform_account_sign_in_required',
+      message: 'Sign in to your existing account to continue.',
+      details: { originalMethod: target.originalMethod }
     })
   }
   assertGuard(!target, {
