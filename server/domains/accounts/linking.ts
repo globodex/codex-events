@@ -236,6 +236,7 @@ export async function findRegistrationLinkTarget(database: AppDatabase, secondar
 
 function signInMethod(subject: string): OriginalSignInMethod | undefined {
   switch (provider(subject)) {
+    case 'email': return 'an email code'
     case 'auth0': return 'your password'
     case 'google-oauth2': return 'Google'
     case 'github': return 'GitHub'
@@ -253,6 +254,7 @@ async function matchesPlatformOwner(event: H3Event, challenge: LinkTarget) {
 export function signInConnection(event: H3Event, subject: string) {
   const config = readLoginConfig(event)
   switch (provider(subject)) {
+    case 'email': return 'email'
     case 'auth0': return config.databaseConnectionName
     case 'google-oauth2': return config.googleConnectionName
     case 'github': return config.githubConnectionName

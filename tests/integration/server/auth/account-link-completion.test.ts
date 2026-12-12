@@ -17,6 +17,7 @@ import { connectionNames, createLinkProvider, fixtureEmail, linkClientId, linkSe
 const google = 'google-oauth2|fixture-google'
 const github = 'github|fixture-github'
 const password = 'auth0|fixture-password'
+const emailCode = 'email|fixture-code'
 const returnTo = '/events/fixture/register?from=invitation'
 const harnesses: Array<ReturnType<typeof createApiRouteTestHarness>> = []
 afterEach(async () => {
@@ -114,6 +115,8 @@ async function scenario(primary: string, secondary: string) {
 
 describe('registration account linking with synthetic Auth0 identities', () => {
   test.each([
+    [password, emailCode, 'your password', 'fixture-password'],
+    [emailCode, google, 'an email code', 'email'],
     [password, github, 'your password', 'fixture-password'],
     [google, password, 'Google', 'fixture-google'],
     [github, google, 'GitHub', 'fixture-github']
@@ -141,6 +144,12 @@ describe('registration account linking with synthetic Auth0 identities', () => {
   })
 
   test.each([
+    [emailCode, password],
+    [password, emailCode],
+    [emailCode, google],
+    [google, emailCode],
+    [emailCode, github],
+    [github, emailCode],
     [google, password],
     [password, google],
     [github, password],

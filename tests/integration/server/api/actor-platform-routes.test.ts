@@ -221,6 +221,49 @@ describe('TASK-3.5 actor-facing API routes', () => {
     }
   })
 
+  test('interactive login asks for a code once and keeps the event destination across the other methods', async () => {
+    const path = '/auth/login'
+    const origin = 'https://test.codex-events.com'
+    const destination = '/events/fixture/redeem'
+    const href = path + '?returnTo=' + encodeURIComponent(destination)
+    const harness = createApiRouteTestHarness({
+      routes: [{ method: 'get', path, handler: loginHandler }, { method: 'post', path, handler: loginHandler }],
+      runtimeConfig: {
+        localAuthFixtures: false,
+        auth0: {
+          appBaseUrl: origin,
+          databaseConnectionName: 'fixture-password',
+          googleConnectionName: 'fixture-google',
+          githubConnectionName: 'fixture-github'
+        }
+      }
+    })
+    databases.push(harness)
+    const startInteractiveLogin = vi.fn(async () => new URL('https://auth.example.test/authorize'))
+    vi.stubGlobal('useAuth0', () => ({ getSession: async () => null, startInteractiveLogin }))
+    const entry = await harness.request(href)
+    expect(entry.headers.get('location')).toBe('/auth/sign-in?returnTo=' + encodeURIComponent(destination))
+    expect(entry.headers.get('cache-control')).toBe('private, no-store')
+    const submit = (method: string, email = '', source = origin) => harness.request(href, {
+      method: 'POST',
+      headers: { 'origin': source, 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ method, email, connection: 'untrusted' }).toString()
+    })
+    expect((await submit('email', 'bad')).status).toBe(400)
+    expect((await submit('unknown')).status).toBe(400)
+    expect((await submit('email', 'test@example.com', 'https://another.example')).status).toBe(403)
+    expect(startInteractiveLogin).not.toHaveBeenCalled()
+    for (const [method, connection] of [['email', 'email'], ['password', 'fixture-password'], ['google', 'fixture-google'], ['github', 'fixture-github']] as const) {
+      const email = method === 'email' ? 'test+claim@example.com' : ''
+      const response = await submit(method, email)
+      expect(response.status).toBe(303)
+      expect(startInteractiveLogin).toHaveBeenLastCalledWith({
+        authorizationParams: email ? { connection, login_hint: email } : { connection },
+        appState: { returnTo: origin + destination }
+      })
+    }
+  })
+
   test('fixture login refuses interactive sign-in before starting a host process', async () => {
     const harness = createApiRouteTestHarness({
       routes: [{ method: 'get', path: '/auth/login', handler: loginHandler }],

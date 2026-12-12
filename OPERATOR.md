@@ -82,6 +82,10 @@ Create or choose a **Regular Web Application** for Codex Events. (The Auth0-crea
 
 Enable a standard Auth0 database connection for the application. The default name is `Username-Password-Authentication`. Allow signup and use email as the only required identifier.
 
+In **Authentication → Passwordless → Email**, configure the `email` connection with your verified sender and an email template that includes `{{ code }}`. Allow signups. Save the connection and enable it for the Codex Events application under **Applications → Codex Events → Connections**. Keep the password database enabled. Deployment checks the email connection and application access, then sets Universal Login to **Identifier First** for this tenant.
+
+The sign-in form starts with a one-time email code. A code creates a separate Auth0 identity. When the verified address matches an existing account, the participant can continue with the original method or prove both sign-ins to link them. Only configured social providers appear in the form.
+
 To offer Google sign-in, create a Google OAuth 2.0 Web application in Google Cloud and add the Auth0 login-domain callback URL as an authorized redirect URI:
 
 ```text
@@ -109,6 +113,7 @@ Grant these Management API scopes:
 - `update:client_grants`
 - `read:connections`
 - `update:connections`
+- `read:connections_options`
 - `read:tenant_settings`
 - `update:tenant_settings`
 - `read:branding`
@@ -129,7 +134,7 @@ Grant these Management API scopes:
 
 ### 3.4 Account emails
 
-Configure an email provider in each Auth0 tenant before accepting registrations. Auth0 sends account verification and password-reset emails separately from the platform's Cloudflare email queues. Auth0's built-in email provider is for testing and is not suitable for production.
+Configure an email provider in each Auth0 tenant before accepting registrations. Auth0 sends sign-in codes, account verification and password-reset emails separately from the platform's Cloudflare email queues. Test delivery of a code and access to an existing account with a controlled address. Auth0's built-in email provider is for testing and is not suitable for production.
 
 After enabling your sending domain in Cloudflare Email Service, create a dedicated account API token with only **Email Sending: Edit**. In Auth0's email-provider settings, enable **Custom SMTP** with:
 

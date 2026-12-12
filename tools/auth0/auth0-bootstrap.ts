@@ -210,6 +210,7 @@ export const requiredManagementApiScopes = [
   'update:client_grants',
   'read:connections',
   'update:connections',
+  'read:connections_options',
   'read:tenant_settings',
   'update:tenant_settings',
   'read:branding',
@@ -301,7 +302,7 @@ exports.onContinuePostLogin = async (event, api) => {
   const primary = event.user;
   const secondary = parseAuth0Subject(payload.secondary_user_id);
   const primarySubject = parseAuth0Subject(primary.user_id);
-  const providers = ['auth0', 'google-oauth2', 'github'];
+  const providers = ['email', 'auth0', 'google-oauth2', 'github'];
   if (!primarySubject || !secondary || primarySubject.provider === secondary.provider
     || !providers.includes(primarySubject.provider) || !providers.includes(secondary.provider)) {
     api.access.deny('account_linking_mismatch');
@@ -315,6 +316,7 @@ exports.onContinuePostLogin = async (event, api) => {
       || typeof profile.email !== 'string' || profile.email.trim().toLowerCase() !== primary.email.trim().toLowerCase()
       || !Array.isArray(profile.identities) || profile.identities.length !== 1
       || !identityIncludesSubject(profile.identities, payload.secondary_user_id)
+      || (secondary.provider === 'email' && profile.identities[0].connection !== 'email')
       || (secondary.provider === 'auth0' && profile.identities[0].connection !== event.secrets.DATABASE_CONNECTION_NAME)
       || !payload.secondary_connection_id || primary.identities.some(identity => identity.provider === secondary.provider)) {
       api.access.deny('account_linking_mismatch');
@@ -1437,7 +1439,7 @@ async function ensureMcpDefaultClientGrant(config: TenantConfig, token: string, 
 async function getConnection(config: TenantConfig, token: string, connectionName: string) {
   const query = new URLSearchParams({
     name: connectionName,
-    fields: 'id,name,strategy,is_domain_connection',
+    fields: 'id,name,strategy',
     include_fields: 'true'
   })
   const response = await auth0ManagementRequest(
@@ -1448,6 +1450,42 @@ async function getConnection(config: TenantConfig, token: string, connectionName
   )
   const connections = await response.json() as Auth0Connection[]
   return connections.find(connection => connection.name === connectionName) ?? null
+}
+
+export async function ensureEmailCodeLogin(config: TenantConfig, token: string, mode: CommandMode, failures: string[]) {
+  const connection = await getConnection(config, token, 'email')
+  if (connection?.strategy !== 'email') {
+    failures.push('Configure the Auth0 Passwordless Email connection named email.')
+    return
+  }
+  const path = '/api/v2/connections/' + encodeURIComponent(connection.id)
+  const settings = await auth0ManagementRequest(config, token, path + '?fields=options', { method: 'GET' })
+  const { options } = await settings.json() as { options?: { disable_signup?: boolean } }
+  if (!options || options.disable_signup) {
+    failures.push('Allow signups on the Auth0 Passwordless Email connection.')
+    return
+  }
+  const apps = await auth0ManagementRequest(config, token, path + '/clients?take=1000', { method: 'GET' })
+  const { clients } = await apps.json() as { clients: { client_id: string }[] }
+  if (!clients.some(client => client.client_id === config.appClientId)) {
+    failures.push('Enable the email connection for the Codex Events application.')
+    return
+  }
+
+  const isEmailFirst = async () => {
+    const response = await auth0ManagementRequest(config, token, '/api/v2/prompts', { method: 'GET' })
+    const prompts = await response.json() as { identifier_first?: boolean, universal_login_experience?: string }
+    return prompts.identifier_first && prompts.universal_login_experience === 'new'
+  }
+  if (await isEmailFirst()) return
+  if (mode === 'apply') {
+    await auth0ManagementRequest(config, token, '/api/v2/prompts', {
+      method: 'PATCH',
+      body: JSON.stringify({ universal_login_experience: 'new', identifier_first: true })
+    })
+    if (await isEmailFirst()) return
+  }
+  failures.push('Universal Login must ask for the identifier first.')
 }
 
 async function ensureDomainConnection(options: {
@@ -2217,6 +2255,7 @@ export async function main() {
     await ensureMcpTenantSettings(config, managementToken, mode, failures)
     await ensureTrustedMcpCimdClients(config, managementToken, mode, failures)
     await ensureMcpDomainConnections(config, managementToken, mode, failures)
+    await ensureEmailCodeLogin(config, managementToken, mode, failures)
     await ensureBranding(config, managementToken, mode, failures)
     await ensureUniversalLogin(config, managementToken, mode, failures)
     const action = await ensureAction(config, managementToken, mode, failures)

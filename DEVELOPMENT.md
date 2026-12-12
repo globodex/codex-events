@@ -40,6 +40,11 @@ To exercise Auth0 locally, copy `.env.example` to `.env` and provide the Auth0
 development values below. When all four required Auth0 session variables are
 present, local development uses Auth0 instead of the Codex flow.
 
+Configure Passwordless Email on the development tenant as described in
+[OPERATOR.md](OPERATOR.md#32-application). For local social sign-in, set the
+connection name and the matching public flag below for each enabled provider.
+The deployment workflow derives these flags from the configured connections.
+
 Auth0-backed local runtime variables:
 
 ```bash
@@ -51,6 +56,10 @@ AUTH0_MGMT_CLIENT_SECRET=your-management-client-secret
 NUXT_AUTH0_SESSION_SECRET=replace-with-generated-session-secret
 NUXT_AUTH0_APP_BASE_URL=http://localhost:3000
 NUXT_AUTH0_DATABASE_CONNECTION_NAME=Username-Password-Authentication
+NUXT_AUTH0_GOOGLE_CONNECTION_NAME=google-oauth2
+NUXT_PUBLIC_GOOGLE_SIGN_IN=true
+NUXT_AUTH0_GITHUB_CONNECTION_NAME=github
+NUXT_PUBLIC_GITHUB_SIGN_IN=true
 NUXT_AUTH0_ACCOUNT_LINK_CHALLENGE_SECRET=replace-with-generated-account-link-secret
 NUXT_FIRST_PLATFORM_ADMIN_EMAIL=
 NUXT_DATABASE_BINDING=DB

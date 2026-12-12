@@ -67,6 +67,8 @@ describe('deploy Wrangler config generator', () => {
       NUXT_AUTH0_DOMAIN: 'auth.test.example.com',
       NUXT_AUTH0_APP_BASE_URL: 'https://test.example.com',
       NUXT_AUTH0_DATABASE_CONNECTION_NAME: 'Username-Password-Authentication',
+      NUXT_PUBLIC_GOOGLE_SIGN_IN: 'false',
+      NUXT_PUBLIC_GITHUB_SIGN_IN: 'false',
       NUXT_MCP_RESOURCE_URL: 'https://test.example.com/mcp',
       NUXT_FIRST_PLATFORM_ADMIN_EMAIL: 'admin@example.com',
       NUXT_APPLICATION_REVIEW_EMAILS_QUEUE_NAME: 'codex-events-test-application-review-email-delivery',
@@ -284,7 +286,9 @@ describe('deploy Wrangler config generator', () => {
     expect(buildDeployWranglerConfig(input).vars).toMatchObject({
       NUXT_AUTH0_DATABASE_CONNECTION_NAME: 'custom-users',
       NUXT_AUTH0_GOOGLE_CONNECTION_NAME: 'custom-google',
-      NUXT_AUTH0_GITHUB_CONNECTION_NAME: 'custom-github'
+      NUXT_AUTH0_GITHUB_CONNECTION_NAME: 'custom-github',
+      NUXT_PUBLIC_GOOGLE_SIGN_IN: 'true',
+      NUXT_PUBLIC_GITHUB_SIGN_IN: 'true'
     })
   })
 })

@@ -53,6 +53,8 @@ async function runSuite(args: string[]) {
   try {
     env.BDD_BASE_URL = await localOrigin()
     env.NUXT_AUTH0_APP_BASE_URL = env.BDD_BASE_URL
+    env.NUXT_PUBLIC_GOOGLE_SIGN_IN = 'true'
+    env.NUXT_PUBLIC_GITHUB_SIGN_IN = 'true'
     env.NUXT_MCP_ALLOWED_HOSTNAMES = loopback
     env.NUXT_MCP_ALLOWED_ORIGIN_HOSTNAMES = loopback
     env.NUXT_MCP_RESOURCE_URL = `${env.BDD_BASE_URL}/mcp`

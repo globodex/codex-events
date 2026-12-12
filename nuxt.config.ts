@@ -52,6 +52,10 @@ export default defineNuxtConfig({
     firstPlatformAdminEmail: '',
     localCodexAuth,
     localAuthFixtures,
+    public: {
+      googleSignIn: false,
+      githubSignIn: false
+    },
     auth0: {
       domain: localCodexAuth ? 'local.invalid' : '',
       clientId: localCodexAuth ? 'local-client' : '',
@@ -62,8 +66,8 @@ export default defineNuxtConfig({
       sessionSecret: localCodexAuth ? 'local-session-secret' : '',
       appBaseUrl: 'http://localhost:3000',
       databaseConnectionName: '',
-      googleConnectionName: 'google-oauth2',
-      githubConnectionName: 'github',
+      googleConnectionName: '',
+      githubConnectionName: '',
       accountLinkChallengeSecret: ''
     },
     outboundEmail: {
@@ -123,6 +127,7 @@ export default defineNuxtConfig({
   },
 
   routeRules: {
+    '/auth/sign-in': { headers: { 'Referrer-Policy': 'same-origin', 'Cache-Control': 'private, no-store' } },
     '/events/*/redeem': { ssr: false, headers: { 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'private, no-store' } },
     '/account': { appLayout: 'profile', ssr: false },
     '/account/**': { appLayout: 'profile', ssr: false },

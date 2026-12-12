@@ -5,6 +5,7 @@ import {
   assertManagementAccessTokenScopes,
   buildDefaultBrandingTheme,
   buildUniversalLoginPageTemplate,
+  ensureEmailCodeLogin,
   ensureMcpDomainConnections,
   ensureTrustedMcpCimdClients,
   ensureUniversalLogin,
@@ -225,6 +226,43 @@ describe('auth0 bootstrap config', () => {
     expect(config.githubConnectionName).toBe('github')
   })
 
+  test('requires an enabled passwordless connection and only changes the login profile', async () => {
+    const config = resolveConfig(createAuth0BootstrapEnvironment())
+    const failures: string[] = []
+    let enabled = false
+    let prompts = { identifier_first: false, universal_login_experience: 'new' }
+    const changes: string[] = []
+    vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+      const { pathname, searchParams } = new URL(input)
+      if (init.method === 'PATCH') changes.push(pathname)
+      switch (pathname) {
+        case '/api/v2/connections':
+          expect(searchParams.get('name')).toBe('email')
+          return Response.json([{ id: 'otp', name: 'email', strategy: 'email' }])
+        case '/api/v2/connections/otp':
+          return Response.json({ options: { disable_signup: false } })
+        case '/api/v2/connections/otp/clients':
+          return Response.json({ clients: [{ client_id: enabled ? config.appClientId : 'other' }] })
+        case '/api/v2/prompts':
+          if (init.body) prompts = JSON.parse(String(init.body))
+          return Response.json(prompts)
+        default: throw new Error(pathname)
+      }
+    })
+    await ensureEmailCodeLogin(config, 'token', 'apply', failures)
+    expect(failures.pop()).toContain('Enable the email connection')
+    enabled = true
+    await ensureEmailCodeLogin(config, 'token', 'check', failures)
+    expect(failures.pop()).toContain('identifier first')
+    expect(changes).toEqual([])
+    await ensureEmailCodeLogin(config, 'token', 'apply', failures)
+    await ensureEmailCodeLogin(config, 'token', 'apply', failures)
+    await ensureEmailCodeLogin(config, 'token', 'check', failures)
+    expect(failures).toEqual([])
+    expect(changes).toEqual(['/api/v2/prompts'])
+    expect(prompts).toEqual({ identifier_first: true, universal_login_experience: 'new' })
+  })
+
   test('promotes configured identity connections without reading or updating provider options', async () => {
     let googleIsDomainConnection = false
     const fetchMock = vi.fn().mockImplementation(async (input: string | URL | Request, init?: RequestInit) => {
@@ -272,7 +310,7 @@ describe('auth0 bootstrap config', () => {
       .map(([url]) => String(url))
       .filter(url => url.includes('/api/v2/connections?'))
     expect(connectionReads).toHaveLength(3)
-    expect(connectionReads.every(url => url.includes('fields=id%2Cname%2Cstrategy%2Cis_domain_connection'))).toBe(true)
+    expect(connectionReads.every(url => new URL(url).searchParams.get('fields') === 'id,name,strategy')).toBe(true)
     expect(connectionReads.every(url => url.includes('include_fields=true'))).toBe(true)
     expect(connectionReads.every(url => !url.includes('options'))).toBe(true)
     expect(fetchMock).toHaveBeenCalledWith(
@@ -523,7 +561,7 @@ describe('auth0 bootstrap config', () => {
   })
 
   test('requires MCP resource, client-grant, and connection management scopes', () => {
-    for (const missing of ['create:clients', 'create:resource_servers', 'create:client_grants', 'update:connections']) {
+    for (const missing of ['create:clients', 'create:resource_servers', 'create:client_grants', 'update:connections', 'read:connections_options']) {
       const accessToken = createFixtureJwt({
         permissions: requiredManagementApiScopes.filter(scope => scope !== missing)
       })
