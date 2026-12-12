@@ -3,8 +3,11 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import {
   Auth0ManagementRequestError,
   assertManagementAccessTokenScopes,
+  buildDefaultBrandingTheme,
+  buildUniversalLoginPageTemplate,
   ensureMcpDomainConnections,
   ensureTrustedMcpCimdClients,
+  ensureUniversalLogin,
   isAuth0DefaultBrandingThemeUnavailable,
   isPaidAuth0LoginCustomizationUnavailable,
   parseMcpClientMetadataUrls,
@@ -367,6 +370,79 @@ describe('auth0 bootstrap config', () => {
   test('derives a readable Auth0 primary button label color', () => {
     expect(resolvePrimaryButtonLabelColor('#030213')).toBe('#ffffff')
     expect(resolvePrimaryButtonLabelColor('#f3f3f5')).toBe('#030213')
+  })
+
+  test('lets the theme style primary, secondary and link actions regardless of their HTML element', () => {
+    const config = resolveConfig(createAuth0BootstrapEnvironment())
+    const template = buildUniversalLoginPageTemplate(config)
+    expect(template).toContain('{%- auth0:head -%}')
+    expect(template).toContain('{%- auth0:widget -%}')
+    expect(template).not.toMatch(/(?:^|[;{\s])(?:color|-webkit-text-fill-color)\s*:/i)
+    expect(buildDefaultBrandingTheme(config).colors).toMatchObject({
+      primary_button: '#030213',
+      primary_button_label: '#ffffff',
+      secondary_button_label: '#030213',
+      links_focused_components: '#030213'
+    })
+  })
+
+  test('applies readable buttons and reset text even when the Auth0 page template is locked', async () => {
+    const config = resolveConfig(createAuth0BootstrapEnvironment({ AUTH0_BRANDING_PRIMARY_BUTTON_COLOR: '#13a688' }))
+    let theme = {
+      themeId: 'live',
+      ...buildDefaultBrandingTheme(resolveConfig(createAuth0BootstrapEnvironment())),
+      displayName: 'Custom theme'
+    }
+    let text = {
+      'reset-password-success': { eventTitle: 'Done', description: 'Continue at https://old.example' },
+      'reset-password': { title: 'Choose a password' }
+    }
+    const writes: string[] = []
+    vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+      const request = `${init.method} ${new URL(input).pathname}`
+      switch (request) {
+        case 'GET /api/v2/branding/themes/default':
+          return Response.json(theme)
+        case 'PATCH /api/v2/branding/themes/live':
+          writes.push(request)
+          theme = { themeId: 'live', ...JSON.parse(String(init.body)) }
+          return Response.json(theme)
+        case 'GET /api/v2/branding/templates/universal-login':
+          return Response.json({ message: 'A paid subscription is required for this feature.' }, { status: 402 })
+        case 'GET /api/v2/prompts/reset-password/custom-text/en':
+          return Response.json(text)
+        case 'PUT /api/v2/prompts/reset-password/custom-text/en':
+          writes.push(request)
+          text = JSON.parse(String(init.body))
+          return Response.json(text)
+        default:
+          throw new Error(request)
+      }
+    })
+
+    const failures: string[] = []
+    await ensureUniversalLogin(config, 'token', 'apply', failures)
+    await ensureUniversalLogin(config, 'token', 'apply', failures)
+    expect(failures).toEqual([])
+    expect(writes).toEqual(['PATCH /api/v2/branding/themes/live', 'PUT /api/v2/prompts/reset-password/custom-text/en'])
+    expect(theme).toMatchObject({
+      displayName: 'Custom theme',
+      colors: { primary_button: '#13a688', primary_button_label: '#030213', links_focused_components: '#030213' }
+    })
+    expect(text).toMatchObject({
+      'reset-password': { title: 'Choose a password' },
+      'reset-password-success': {
+        eventTitle: 'Done',
+        buttonText: 'Back to Codex Events',
+        description: expect.stringContaining(config.loginUri)
+      },
+      'reset-password-error': {
+        backToLoginLinkText: 'Back to Codex Events',
+        descriptionExpired: expect.stringContaining(config.loginUri),
+        descriptionGeneric: expect.stringContaining(config.loginUri),
+        descriptionUsed: expect.stringContaining(config.loginUri)
+      }
+    })
   })
 
   test('derives the account-link challenge secret from the Auth0 app client secret when omitted', () => {

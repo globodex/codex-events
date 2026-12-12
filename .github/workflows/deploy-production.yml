@@ -41,6 +41,7 @@ jobs:
       AUTH0_APP_BASE_URL: https://${{ vars.BASE_DOMAIN }}
       AUTH0_CUSTOM_DOMAIN: ${{ vars.AUTH0_CUSTOM_DOMAIN || format('auth.{0}', vars.BASE_DOMAIN) }}
       AUTH0_LOGIN_URI: https://${{ vars.BASE_DOMAIN }}/auth/login
+      AUTH0_BRANDING_PRIMARY_BUTTON_COLOR: ${{ vars.AUTH0_BRANDING_PRIMARY_BUTTON_COLOR }}
       AUTH0_APP_DISPLAY_NAME: ${{ vars.AUTH0_APP_DISPLAY_NAME || 'Codex Events' }}
       AUTH0_DATABASE_CONNECTION_NAME: ${{ vars.NUXT_AUTH0_DATABASE_CONNECTION_NAME || 'Username-Password-Authentication' }}
       AUTH0_GOOGLE_CONNECTION_NAME: ${{ vars.AUTH0_GOOGLE_CONNECTION_NAME }}

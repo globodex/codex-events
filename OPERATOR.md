@@ -169,6 +169,7 @@ Add these only when they apply:
 | Key                                   | Platform | Where to find it                                                                       |
 |---------------------------------------|----------|----------------------------------------------------------------------------------------|
 | `AUTH0_CUSTOM_DOMAIN`                 | Auth0    | Only if your login hostname is not `auth.<BASE_DOMAIN>`, e.g. `auth.example.com`       |
+| `AUTH0_BRANDING_PRIMARY_BUTTON_COLOR` | Auth0    | Optional Universal Login button fill, e.g. `#13a688`. The deploy workflow chooses a contrasting label and leaves ordinary links and headings unchanged. |
 | `AUTH0_GOOGLE_CONNECTION_NAME`        | Auth0    | Existing Google social connection name, normally `google-oauth2`, when Google sign-in is enabled |
 | `AUTH0_GITHUB_CONNECTION_NAME`        | Auth0    | Existing GitHub social connection name, normally `github`, when GitHub sign-in is enabled |
 | `NUXT_AUTH0_DATABASE_CONNECTION_NAME` | Auth0    | Only if your database connection is not named `Username-Password-Authentication`       |

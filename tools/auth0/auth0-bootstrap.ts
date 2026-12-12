@@ -26,6 +26,7 @@ interface TenantConfig {
   actionName: string
   actionRuntime: string
   brandingPrimaryColor: string
+  brandingPrimaryButtonColor: string
   brandingPrimaryButtonLabelColor: string
   brandingPageBackgroundColor: string
   brandingLogoUrl: string
@@ -124,12 +125,7 @@ interface Auth0Branding {
 
 interface Auth0BrandingTheme {
   themeId: string
-  colors?: {
-    primary_button?: string
-    primary_button_label?: string
-    secondary_button_border?: string
-    secondary_button_label?: string
-  }
+  colors: Record<string, string>
 }
 
 interface Auth0UniversalLoginPageTemplate {
@@ -235,24 +231,15 @@ export const requiredManagementApiScopes = [
 
 export function buildUniversalLoginPageTemplate(config: TenantConfig) {
   const linkColor = config.brandingPrimaryColor || defaultBrandingPrimaryColor
-  const primaryButtonLabelColor = config.brandingPrimaryButtonLabelColor || lightButtonLabelColor
 
+  // Auth0 uses both links and buttons for actions. The theme pairs each fill with its label.
   return [
     '<!DOCTYPE html>',
     '<html>',
     '  <head>',
     '    {%- auth0:head -%}',
     '    <style>',
-    `      :where(body._widget-auto-layout a) { color: ${linkColor}; }`,
-    `      :where(body._widget-auto-layout a:hover) { color: ${linkColor}; opacity: 0.88; }`,
     `      :where(body._widget-auto-layout a:focus-visible) { outline: 2px solid ${linkColor}; outline-offset: 2px; }`,
-    `      body._widget-auto-layout button[type="submit"]:not([value="deny"]):not([data-action="deny"]),`,
-    `      body._widget-auto-layout input[type="submit"],`,
-    `      body._widget-auto-layout a[role="button"] { color: ${primaryButtonLabelColor} !important; -webkit-text-fill-color: ${primaryButtonLabelColor} !important; }`,
-    `      body._widget-auto-layout button[type="button"],`,
-    `      body._widget-auto-layout button[value="deny"],`,
-    `      body._widget-auto-layout button[data-action="deny"],`,
-    `      body._widget-auto-layout button[data-action-button-secondary="true"] { color: ${darkButtonLabelColor} !important; -webkit-text-fill-color: ${darkButtonLabelColor} !important; }`,
     '      body._widget-auto-layout #prompt-logo-center {',
     '        display: block;',
     '        width: min(320px, 100%);',
@@ -484,6 +471,7 @@ Environment variables:
 - AUTH0_POST_LOGIN_ACTION_NAME (default: ${defaultActionName})
 - AUTH0_POST_LOGIN_ACTION_RUNTIME (default: ${defaultActionRuntime})
 - AUTH0_BRANDING_PRIMARY_COLOR (default: ${defaultBrandingPrimaryColor})
+- AUTH0_BRANDING_PRIMARY_BUTTON_COLOR (default: AUTH0_BRANDING_PRIMARY_COLOR)
 - AUTH0_BRANDING_PAGE_BACKGROUND_COLOR (default: ${defaultBrandingPageBackgroundColor})
 - AUTH0_BRANDING_LOGO_URL (default: <AUTH0_APP_BASE_URL>${defaultBrandingWordmarkPath} when AUTH0_APP_BASE_URL is https)
 - AUTH0_BRANDING_FAVICON_URL (default: <AUTH0_APP_BASE_URL>/favicon.ico when AUTH0_APP_BASE_URL is https)
@@ -649,14 +637,23 @@ function getRelativeLuminance(hexColor: string) {
 }
 
 export function resolvePrimaryButtonLabelColor(primaryColor: string) {
-  return getRelativeLuminance(primaryColor) > 0.45
-    ? darkButtonLabelColor
-    : lightButtonLabelColor
+  const background = getRelativeLuminance(primaryColor) + 0.05
+  const darkContrast = background / (getRelativeLuminance(darkButtonLabelColor) + 0.05)
+  const lightContrast = (getRelativeLuminance(lightButtonLabelColor) + 0.05) / background
+  return darkContrast > lightContrast ? darkButtonLabelColor : lightButtonLabelColor
+}
+
+function buildButtonColors(config: TenantConfig) {
+  return {
+    primary_button: config.brandingPrimaryButtonColor,
+    primary_button_label: config.brandingPrimaryButtonLabelColor,
+    secondary_button_border: darkButtonLabelColor,
+    secondary_button_label: darkButtonLabelColor
+  }
 }
 
 export function buildDefaultBrandingTheme(config: TenantConfig) {
   const primaryColor = config.brandingPrimaryColor || defaultBrandingPrimaryColor
-  const primaryButtonLabelColor = config.brandingPrimaryButtonLabelColor || resolvePrimaryButtonLabelColor(primaryColor)
   const pageBackgroundColor = config.brandingPageBackgroundColor || defaultBrandingPageBackgroundColor
 
   return {
@@ -681,10 +678,7 @@ export function buildDefaultBrandingTheme(config: TenantConfig) {
       input_filled_text: '#030213',
       input_labels_placeholders: '#65676e',
       links_focused_components: primaryColor,
-      primary_button: primaryColor,
-      primary_button_label: primaryButtonLabelColor,
-      secondary_button_border: darkButtonLabelColor,
-      secondary_button_label: darkButtonLabelColor,
+      ...buildButtonColors(config),
       success: '#13a688',
       widget_background: '#ffffff',
       widget_border: '#c9cace',
@@ -817,6 +811,10 @@ export function resolveConfig(environment: NodeJS.ProcessEnv): TenantConfig {
     firstDefinedValue(environment.AUTH0_BRANDING_PRIMARY_COLOR, defaultBrandingPrimaryColor),
     'AUTH0_BRANDING_PRIMARY_COLOR'
   )
+  const brandingPrimaryButtonColor = normalizeHexColor(
+    firstDefinedValue(environment.AUTH0_BRANDING_PRIMARY_BUTTON_COLOR, brandingPrimaryColor),
+    'AUTH0_BRANDING_PRIMARY_BUTTON_COLOR'
+  )
   const defaultManagementAudience = `${normalizeDomain(tenantDomain)}/api/v2/`
 
   return {
@@ -862,7 +860,8 @@ export function resolveConfig(environment: NodeJS.ProcessEnv): TenantConfig {
     actionName: firstDefinedValue(environment.AUTH0_POST_LOGIN_ACTION_NAME, defaultActionName),
     actionRuntime: firstDefinedValue(environment.AUTH0_POST_LOGIN_ACTION_RUNTIME, defaultActionRuntime),
     brandingPrimaryColor,
-    brandingPrimaryButtonLabelColor: resolvePrimaryButtonLabelColor(brandingPrimaryColor || defaultBrandingPrimaryColor),
+    brandingPrimaryButtonColor,
+    brandingPrimaryButtonLabelColor: resolvePrimaryButtonLabelColor(brandingPrimaryButtonColor),
     brandingPageBackgroundColor: normalizeOptionalHexColor(
       firstDefinedValue(environment.AUTH0_BRANDING_PAGE_BACKGROUND_COLOR, defaultBrandingPageBackgroundColor),
       'AUTH0_BRANDING_PAGE_BACKGROUND_COLOR'
@@ -950,7 +949,7 @@ function buildExpectedResetPasswordCustomText(config: TenantConfig) {
     },
     'reset-password-error': {
       backToLoginLinkText: 'Back to Codex Events',
-      descriptionExpired: `This link has expired. Return to ${config.loginUri} and select "Forgot Your Password" to request a new email.`,
+      descriptionExpired: `This link has expired. Return to ${config.loginUri} and select "Reset password" to request a new email.`,
       descriptionGeneric: `There was a problem processing this request. Return to ${config.loginUri} and request a new password reset email.`,
       descriptionUsed: `This link has already been used. Return to ${config.loginUri} and request a new password reset email.`,
       eventTitleExpired: 'Link Expired',
@@ -958,27 +957,6 @@ function buildExpectedResetPasswordCustomText(config: TenantConfig) {
       eventTitleUsed: 'Link Already Used'
     }
   } as const
-}
-
-function hasRequiredResetPasswordText(
-  customText: Record<string, Record<string, string>> | undefined,
-  config: TenantConfig
-) {
-  const success = customText?.['reset-password-success'] ?? {}
-  const error = customText?.['reset-password-error'] ?? {}
-  const buttonText = normalizeMultiline(success.buttonText)
-  const description = normalizeMultiline(success.description)
-  const backToLoginLinkText = normalizeMultiline(error.backToLoginLinkText)
-  const descriptionExpired = normalizeMultiline(error.descriptionExpired)
-  const descriptionGeneric = normalizeMultiline(error.descriptionGeneric)
-  const descriptionUsed = normalizeMultiline(error.descriptionUsed)
-
-  return buttonText === 'Back to Codex Events'
-    && description.includes(config.loginUri)
-    && backToLoginLinkText === 'Back to Codex Events'
-    && descriptionExpired.includes(config.loginUri)
-    && descriptionGeneric.includes(config.loginUri)
-    && descriptionUsed.includes(config.loginUri)
 }
 
 function resolveRetryDelay(response: Response, attempt: number) {
@@ -1087,7 +1065,7 @@ export function isAuth0DefaultBrandingThemeUnavailable(error: unknown) {
 
 function buildPaidAuth0LoginCustomizationWarning(error: Auth0ManagementRequestError) {
   return [
-    'Warning: skipping Auth0 Universal Login page-template and prompt customization because',
+    'Warning: skipping this Auth0 Universal Login customization because',
     `${error.path} requires a paid Auth0 feature on this tenant.`,
     'The deployment will continue with supported Auth0 settings.'
   ].join(' ')
@@ -1790,13 +1768,6 @@ async function createDefaultBrandingTheme(config: TenantConfig, token: string) {
 }
 
 async function ensureDefaultBrandingTheme(config: TenantConfig, token: string, mode: CommandMode, failures: string[]) {
-  const expectedPrimaryButton = normalizeColorForComparison(config.brandingPrimaryColor)
-  const expectedPrimaryButtonLabel = normalizeColorForComparison(config.brandingPrimaryButtonLabelColor)
-
-  if (!expectedPrimaryButton || !expectedPrimaryButtonLabel) {
-    return
-  }
-
   let theme = await getDefaultBrandingTheme(config, token)
 
   if (!theme) {
@@ -1815,40 +1786,23 @@ async function ensureDefaultBrandingTheme(config: TenantConfig, token: string, m
     }
   }
 
-  const expectedSecondaryButtonBorder = normalizeColorForComparison(darkButtonLabelColor)
-  const expectedSecondaryButtonLabel = normalizeColorForComparison(darkButtonLabelColor)
-  const primaryButtonNeedsPatch = normalizeColorForComparison(theme.colors?.primary_button) !== expectedPrimaryButton
-  const primaryButtonLabelNeedsPatch = normalizeColorForComparison(theme.colors?.primary_button_label) !== expectedPrimaryButtonLabel
-  const secondaryButtonBorderNeedsPatch = normalizeColorForComparison(theme.colors?.secondary_button_border) !== expectedSecondaryButtonBorder
-  const secondaryButtonLabelNeedsPatch = normalizeColorForComparison(theme.colors?.secondary_button_label) !== expectedSecondaryButtonLabel
-  const needsPatch = primaryButtonNeedsPatch
-    || primaryButtonLabelNeedsPatch
-    || secondaryButtonBorderNeedsPatch
-    || secondaryButtonLabelNeedsPatch
+  const buttonColors = buildButtonColors(config)
+  const differences = () => Object.entries(buttonColors).filter(([key, color]) =>
+    normalizeColorForComparison(theme?.colors[key]) !== color
+  )
 
-  if (mode === 'apply' && needsPatch) {
-    await auth0ManagementRequest(config, token, `/api/v2/branding/themes/${encodeURIComponent(theme.themeId)}`, {
+  if (mode === 'apply' && differences().length > 0) {
+    const { themeId, ...current } = theme
+    await auth0ManagementRequest(config, token, `/api/v2/branding/themes/${encodeURIComponent(themeId)}`, {
       method: 'PATCH',
-      body: JSON.stringify(buildDefaultBrandingTheme(config))
+      body: JSON.stringify({ ...current, colors: { ...current.colors, ...buttonColors } })
     })
     console.log('Applied: ensured Auth0 default branding theme button colors.')
     theme = await getDefaultBrandingTheme(config, token)
   }
 
-  if (normalizeColorForComparison(theme.colors?.primary_button) !== expectedPrimaryButton) {
-    failures.push(`Auth0 default branding theme primary_button is ${theme.colors?.primary_button ?? 'unset'}, expected ${config.brandingPrimaryColor}.`)
-  }
-
-  if (normalizeColorForComparison(theme.colors?.primary_button_label) !== expectedPrimaryButtonLabel) {
-    failures.push(`Auth0 default branding theme primary_button_label is ${theme.colors?.primary_button_label ?? 'unset'}, expected ${config.brandingPrimaryButtonLabelColor}.`)
-  }
-
-  if (normalizeColorForComparison(theme.colors?.secondary_button_border) !== expectedSecondaryButtonBorder) {
-    failures.push(`Auth0 default branding theme secondary_button_border is ${theme.colors?.secondary_button_border ?? 'unset'}, expected ${darkButtonLabelColor}.`)
-  }
-
-  if (normalizeColorForComparison(theme.colors?.secondary_button_label) !== expectedSecondaryButtonLabel) {
-    failures.push(`Auth0 default branding theme secondary_button_label is ${theme.colors?.secondary_button_label ?? 'unset'}, expected ${darkButtonLabelColor}.`)
+  for (const [key, color] of differences()) {
+    failures.push(`Auth0 default branding theme ${key} is ${theme?.colors[key] ?? 'unset'}, expected ${color}.`)
   }
 }
 
@@ -2007,22 +1961,38 @@ async function getResetPasswordCustomText(config: TenantConfig, token: string) {
 async function ensureResetPasswordCustomText(config: TenantConfig, token: string, mode: CommandMode, failures: string[]) {
   const expected = buildExpectedResetPasswordCustomText(config)
   let current = await getResetPasswordCustomText(config, token)
+  const needsUpdate = () => Object.entries(expected).some(([screen, fields]) =>
+    Object.entries(fields).some(([key, text]) => current[screen]?.[key] !== text)
+  )
 
-  if (
-    mode === 'apply'
-    && normalizeMultiline(JSON.stringify(current)) !== normalizeMultiline(JSON.stringify(expected))
-  ) {
+  if (mode === 'apply' && needsUpdate()) {
+    const updated = { ...current }
+    for (const [screen, fields] of Object.entries(expected)) {
+      updated[screen] = { ...current[screen], ...fields }
+    }
     await auth0ManagementRequest(config, token, '/api/v2/prompts/reset-password/custom-text/en', {
       method: 'PUT',
-      body: JSON.stringify(expected)
+      body: JSON.stringify(updated)
     })
     current = await getResetPasswordCustomText(config, token)
     console.log('Applied: updated reset-password success/error copy with app return CTA.')
   }
 
-  if (!hasRequiredResetPasswordText(current, config)) {
+  if (needsUpdate()) {
     failures.push('Auth0 reset-password copy is missing required app return CTA text for success and error states.')
   }
+}
+
+export async function ensureUniversalLogin(config: TenantConfig, token: string, mode: CommandMode, failures: string[]) {
+  await ensureDefaultBrandingTheme(config, token, mode, failures)
+  await runOptionalPaidAuth0LoginCustomization(async () => {
+    await ensureUniversalLoginPageTemplate(config, token, mode, failures)
+    await ensureLoginCustomText(config, token, mode, failures)
+    await ensureSignupCustomText(config, token, mode, failures)
+    await ensureSignupPartials(config, token, mode, failures)
+  })
+  // Reset text can be edited independently of the hosted page template.
+  await runOptionalPaidAuth0LoginCustomization(() => ensureResetPasswordCustomText(config, token, mode, failures))
 }
 
 async function listActions(config: TenantConfig, token: string) {
@@ -2246,14 +2216,7 @@ export async function main() {
     await ensureTrustedMcpCimdClients(config, managementToken, mode, failures)
     await ensureMcpDomainConnections(config, managementToken, mode, failures)
     await ensureBranding(config, managementToken, mode, failures)
-    await ensureDefaultBrandingTheme(config, managementToken, mode, failures)
-    await runOptionalPaidAuth0LoginCustomization(async () => {
-      await ensureUniversalLoginPageTemplate(config, managementToken, mode, failures)
-      await ensureLoginCustomText(config, managementToken, mode, failures)
-      await ensureSignupCustomText(config, managementToken, mode, failures)
-      await ensureSignupPartials(config, managementToken, mode, failures)
-      await ensureResetPasswordCustomText(config, managementToken, mode, failures)
-    })
+    await ensureUniversalLogin(config, managementToken, mode, failures)
     const action = await ensureAction(config, managementToken, mode, failures)
     await ensureActionBinding(config, managementToken, mode, action, failures)
 
