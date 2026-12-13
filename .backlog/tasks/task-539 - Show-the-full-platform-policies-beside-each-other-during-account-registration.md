@@ -1,13 +1,14 @@
 ---
 id: TASK-539
 title: Show the full platform policies beside each other during account registration
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-13T22:34:19Z'
-updated_date: '2026-12-13T22:52:13Z'
+updated_date: '2026-12-13T22:55:52Z'
 field_updated_at:
-  content: '2026-12-13T22:52:13.566Z'
+  content: '2026-12-13T22:55:52.602Z'
+  status: '2026-12-13T22:55:52.601Z'
 labels: []
 dependencies: []
 modified_files:
@@ -31,7 +32,7 @@ People should be able to read both current documents in place and find the two s
 <!-- AC:BEGIN -->
 - [x] #1 Both current documents and their versions are visible inline side by side on desktop and stacked on narrow screens, using the platform header and themes.
 - [x] #2 The two unchecked choices stay together next to Continue. Missing a box focuses it without losing the other choice. Exact-version submission, account setup, linking, and event registration keep their existing behavior.
-- [ ] #3 The app passes the project checks and the tagged production release serves the new form.
+- [x] #3 The app passes the project checks and the tagged production release serves the new form.
 <!-- AC:END -->
 
 ## Definition of Done
@@ -43,7 +44,7 @@ People should be able to read both current documents in place and find the two s
 - [x] #5 Test gaps are documented when automation is not practical
 - [x] #6 Config and developer workflow docs were updated when setup changed
 - [x] #7 Auth and permissions changes follow the documented platform model
-- [ ] #8 Risks and follow ups are recorded in the task summary
+- [x] #8 Risks and follow ups are recorded in the task summary
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -63,3 +64,9 @@ Verified with the published Privacy Policy v5 and Platform Terms v4 in an isolat
 
 The shared header reserves less width below 400 px. All five viewport checks passed again, including full wordmark and button visibility at 320 × 568. Lint, typecheck, 737 unit tests, 845 integration tests and 168 browser scenarios passed across runs. The unit suite used two workers on rerun. Resource pressure caused 12 timeouts and 3 out-of-memory errors in integration. Rerunning the four affected files with a longer timeout passed all 131 tests. The Prizes page browser timeout passed on a one-worker rerun. The scoped code hygiene scan found no issues on changed script lines.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Version 1.41.2 shows both published documents in place, with their two independent choices beside Continue. Narrow phones have room for the brand and controls. The release workflow succeeded at https://github.com/globodex/codex-events/actions/runs/49175200724 for a52c978f. Verified the deployed account route bundle contains the inline readers, missing-choice messages and both submission paths. Anonymous access still redirects to sign-in. The live Privacy Policy v5 and Platform Terms v4 match the pre-release content exactly. End-to-end acceptance was tested with isolated accounts only. No configuration or data migration was needed.
+<!-- SECTION:FINAL_SUMMARY:END -->
