@@ -289,6 +289,10 @@ state.
   a staff check-in. Browser scenarios run on dedicated fixture events and cover
   both next steps of a participant, "Show the way" to the Agenda tab, and the
   event builder setting.
+- Browser checks cover account and event confirmations on narrow screens.
+  Opening a document leaves the choices unchanged. Skipping the first box
+  keeps the second checked, focuses the first and links its error. Event
+  submission carries the attendance commitment and the accepted terms ID.
 - Registration question coverage includes saving the questions for every
   event type, invalid question definitions, refusal for staff, judges, and
   participants, and a required question refused while simplified claiming is

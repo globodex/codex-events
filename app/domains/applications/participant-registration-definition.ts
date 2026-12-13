@@ -315,11 +315,11 @@ function buildDraftSchema(options: {
     talkProposal: input.talkProposal ? talkProposalFormSchema : z.null()
   }).superRefine((draft, context) => {
     if (input.currentApplicationTerms && !draft.termsAccepted) {
-      context.addIssue({ code: 'custom', path: ['termsAccepted'], message: 'Accept Application Terms to submit.' })
+      context.addIssue({ code: 'custom', path: ['termsAccepted'], message: 'Agree to the Application Terms to continue.' })
     }
 
     if (input.event.inPersonEvent && !draft.inPersonAttendanceCommitment) {
-      context.addIssue({ code: 'custom', path: ['inPersonAttendanceCommitment'], message: 'Confirm in-person attendance commitment to submit.' })
+      context.addIssue({ code: 'custom', path: ['inPersonAttendanceCommitment'], message: 'Confirm that you can attend in person.' })
     }
 
     if (input.event.applicationTeamIntentVisible && input.event.requireTeamIntent && draft.teamIntent === 'unknown') {
@@ -482,20 +482,8 @@ export function resolveParticipantRegistrationDefinition(
     ], 'Participation mode and teammates'))
   }
 
-  if (input.event.inPersonEvent) {
-    sections.push(section('attendance', 'In-person attendance commitment', [
-      field('inPersonAttendanceCommitment', 'Attendance confirmation', true, draft => draft.inPersonAttendanceCommitment)
-    ]))
-  }
-
-  if (input.currentApplicationTerms) {
-    sections.push(section('terms', 'Application terms', [
-      field('termsAccepted', 'Accept Application Terms', true, draft => draft.termsAccepted)
-    ]))
-  }
-
   const progressSections = input.talkProposal
-    ? [section('registration', 'Event registration', sections.flatMap(item => item.fields), 'Your details and event commitments')]
+    ? [section('registration', 'Event registration', sections.flatMap(item => item.fields), 'Your details and registration answers')]
     : [...sections]
 
   if (input.talkProposal) {
@@ -513,6 +501,18 @@ export function resolveParticipantRegistrationDefinition(
         }
       ))
     ], 'Title, abstract, and proposal questions'))
+  }
+
+  if (input.event.inPersonEvent) {
+    progressSections.push(section('attendance', 'Attendance', [
+      field('inPersonAttendanceCommitment', 'Attendance confirmation', true, draft => draft.inPersonAttendanceCommitment)
+    ]))
+  }
+
+  if (input.currentApplicationTerms) {
+    progressSections.push(section('terms', 'Application terms', [
+      field('termsAccepted', 'Agree to the Application Terms', true, draft => draft.termsAccepted)
+    ]))
   }
 
   return {

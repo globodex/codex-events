@@ -221,18 +221,6 @@ watch(() => props.profileError || props.submissionError, async (error) => {
               @update-team-intent="draft.teamIntent = $event"
               @update-team-member="updateTeamMember"
             />
-
-            <ParticipantRegistrationCommitmentsSection
-              :draft="draft"
-              :definition="props.definition"
-              :event-slug="props.event.slug"
-              :event-location-label="eventLocationLabel"
-              :in-person-commitment-date-label="props.inPersonCommitmentDateLabel"
-              :errors="controller.displayedErrors.value"
-              :disabled="props.isSubmitting"
-              @update-in-person-attendance-commitment="draft.inPersonAttendanceCommitment = $event"
-              @update-terms-accepted="draft.termsAccepted = $event"
-            />
           </div>
 
           <ParticipantRegistrationTalkProposalSection
@@ -258,13 +246,26 @@ watch(() => props.profileError || props.submissionError, async (error) => {
             <p class="text-[12px] text-muted">
               {{ controller.readinessText.value }}
             </p>
+            <p class="text-sm text-toned">
+              If you qualify, your certificate is public by default. You can hide it in your event space.
+            </p>
+            <ParticipantRegistrationCommitmentsSection
+              :draft="draft"
+              :definition="props.definition"
+              :event-location-label="eventLocationLabel"
+              :in-person-commitment-date-label="props.inPersonCommitmentDateLabel"
+              :errors="controller.displayedErrors.value"
+              :disabled="props.isSubmitting"
+              @update="(field, checked) => draft[field] = checked"
+            />
             <AppButton
               type="submit"
+              size="xl"
               color="primary"
               variant="solid"
               :loading="props.isSubmitting"
               :disabled="props.isSubmitting"
-              :class="props.definition.talkProposal ? 'w-full sm:w-auto lg:hidden' : 'w-full sm:w-auto'"
+              class="w-full sm:w-auto"
             >
               {{ resolvedSubmitLabel }}
             </AppButton>
@@ -282,9 +283,6 @@ watch(() => props.profileError || props.submissionError, async (error) => {
           <ParticipantRegistrationProgressRail
             :evaluation="controller.evaluation.value"
             :progress-percent="controller.progressPercent.value"
-            :submit-label="resolvedSubmitLabel"
-            :show-submit="Boolean(props.definition.talkProposal)"
-            :submitting="props.isSubmitting"
             @navigate="formRoot && controller.navigateToSection(formRoot, $event)"
           />
         </div>

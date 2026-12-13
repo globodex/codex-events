@@ -2,6 +2,7 @@
 import type { ApiErrorShape } from '~/lib/api'
 import type { AccountRegistrationCompletedTransition } from '~/domains/accounts/registration'
 
+import RegistrationConfirmations from '~/components/account/molecules/RegistrationConfirmations.vue'
 import { normalizeApiError } from '~/lib/api'
 import {
   getAccountRegistrationMissingDocumentsCopy,
@@ -47,8 +48,8 @@ const {
 } = useCurrentPlatformDocuments()
 
 const platformLegalSettingsHref = '/account/platform-settings?tab=legal'
-const privacyAccepted = ref(false)
-const termsAccepted = ref(false)
+const consentForm = useTemplateRef<HTMLFormElement>('consentForm')
+const confirmed = reactive({ privacy: false, terms: false })
 const submitAttempted = ref(false)
 const registrationCompletedTransition = ref<AccountRegistrationCompletedTransition | null>(null)
 const submitState = reactive({
@@ -96,15 +97,32 @@ const missingDocumentsCopy = computed(() => getAccountRegistrationMissingDocumen
 const canSubmitMissingDocumentsFlow = computed(() =>
   canCreateFirstPlatformAdminSetupAccount.value || canOpenLegalSettingsForSetup.value
 )
-const isReadyToSubmit = computed(() =>
-  !platformDocumentsUnavailable.value
-  && privacyAccepted.value
-  && termsAccepted.value
-)
-const missingConsentDocuments = computed(() => [
-  ...(!privacyAccepted.value ? ['Privacy Policy'] : []),
-  ...(!termsAccepted.value ? ['Platform Terms'] : [])
-])
+const confirmations = computed(() => [
+  {
+    field: 'privacy',
+    label: 'I have read the Privacy Policy.',
+    checked: confirmed.privacy,
+    error: submitAttempted.value && !confirmed.privacy ? 'Confirm you’ve read the Privacy Policy.' : undefined,
+    documentName: 'Privacy Policy',
+    document: privacyPolicyDocument.value
+  },
+  {
+    field: 'terms',
+    label: 'I agree to the Platform Terms.',
+    checked: confirmed.terms,
+    error: submitAttempted.value && !confirmed.terms ? 'Agree to the Platform Terms to continue.' : undefined,
+    documentName: 'Platform Terms',
+    document: platformTermsDocument.value
+  }
+] as const)
+
+watch(() => privacyPolicyDocument.value?.id, () => {
+  confirmed.privacy = false
+})
+watch(() => platformTermsDocument.value?.id, () => {
+  confirmed.terms = false
+})
+
 const isSubmitLocked = computed(() =>
   submitState.pending || Boolean(registrationCompletedTransition.value)
 )
@@ -202,7 +220,13 @@ async function submitPlatformConsent() {
     return
   }
 
-  if (!isReadyToSubmit.value || !privacyPolicyDocument.value || !platformTermsDocument.value) {
+  if (!confirmed.privacy || !confirmed.terms) {
+    await nextTick()
+    consentForm.value?.querySelector<HTMLInputElement>('input:invalid')?.focus()
+    return
+  }
+
+  if (!privacyPolicyDocument.value || !platformTermsDocument.value) {
     return
   }
 
@@ -274,20 +298,23 @@ async function submitPlatformConsent() {
 
 useSeoMeta({
   title: 'Finish Setting Up Your Account | Codex Events',
-  description: 'Accept the current Privacy Policy and Terms so you can continue.'
+  description: 'Review the Privacy Policy and Platform Terms to continue.'
 })
 </script>
 
 <template>
   <div class="pb-14">
     <section class="border-b border-black/8 dark:border-white/[0.08]">
-      <AppContainer class="max-w-none pb-0 pt-2 sm:pt-3">
+      <AppContainer class="max-w-3xl pb-0 pt-2 sm:pt-3">
         <div class="pb-4">
           <div class="space-y-2">
             <h1 class="text-[28px] font-semibold tracking-[-0.02em] text-highlighted dark:text-white">
               {{ accountRegistrationIntro.title }}
             </h1>
-            <p class="max-w-3xl text-[15px] text-neutral-700 dark:text-[#A3A3A3]">
+            <p
+              v-if="accountRegistrationIntro.description"
+              class="max-w-3xl text-[15px] text-neutral-700 dark:text-[#A3A3A3]"
+            >
               {{ accountRegistrationIntro.description }}
             </p>
           </div>
@@ -295,7 +322,7 @@ useSeoMeta({
       </AppContainer>
     </section>
 
-    <AppContainer class="max-w-none space-y-6 pt-6">
+    <AppContainer class="max-w-3xl space-y-6 pt-6">
       <article
         v-if="registrationCompletedTransition"
         aria-live="polite"
@@ -487,16 +514,11 @@ useSeoMeta({
 
       <form
         v-else
-        class="space-y-6"
+        ref="consentForm"
+        class="space-y-5"
+        novalidate
         @submit.prevent="submitPlatformConsent"
       >
-        <AppAlert
-          color="info"
-          variant="soft"
-          title="Platform consent is required"
-          description="You need current platform consent before you can use account settings, register for events, or enter participant workspaces."
-        />
-
         <AppAlert
           v-if="identityEmailUnavailable"
           color="warning"
@@ -505,83 +527,13 @@ useSeoMeta({
           :description="missingIdentityEmailMessage"
         />
 
-        <section
-          class="rounded-xl border border-black/8 bg-[#F7F7F8]/80 p-6 dark:border-white/[0.08] dark:bg-[#111111]/80"
-        >
-          <div class="space-y-4">
-            <div class="space-y-2">
-              <h2 class="text-[20px] font-medium text-highlighted dark:text-white">
-                Privacy Policy
-              </h2>
-              <p class="text-sm text-neutral-600 dark:text-[#A3A3A3]">
-                Version {{ privacyPolicyDocument?.version }}
-              </p>
-            </div>
-
-            <AppMarkdownRenderer
-              :source="privacyPolicyDocument?.content"
-              normalize-escaped-newlines
-              class="max-h-[24rem] overflow-y-auto rounded-lg border border-black/8 bg-white p-5 dark:border-white/[0.08] dark:bg-black/20"
-            />
-
-            <AppCheckbox
-              v-model="privacyAccepted"
-              :disabled="isSubmitLocked"
-            >
-              I accept the current Privacy Policy.
-            </AppCheckbox>
-            <p
-              v-if="submitAttempted && !privacyAccepted"
-              class="text-[11px] text-error"
-            >
-              Accept the Privacy Policy to continue.
-            </p>
-          </div>
-        </section>
-
-        <section
-          class="rounded-xl border border-black/8 bg-[#F7F7F8]/80 p-6 dark:border-white/[0.08] dark:bg-[#111111]/80"
-        >
-          <div class="space-y-4">
-            <div class="space-y-2">
-              <h2 class="text-[20px] font-medium text-highlighted dark:text-white">
-                Platform Terms
-              </h2>
-              <p class="text-sm text-neutral-600 dark:text-[#A3A3A3]">
-                Version {{ platformTermsDocument?.version }}
-              </p>
-            </div>
-
-            <AppMarkdownRenderer
-              :source="platformTermsDocument?.content"
-              normalize-escaped-newlines
-              class="max-h-[24rem] overflow-y-auto rounded-lg border border-black/8 bg-white p-5 dark:border-white/[0.08] dark:bg-black/20"
-            />
-
-            <AppCheckbox
-              v-model="termsAccepted"
-              :disabled="isSubmitLocked"
-            >
-              I accept the current Platform Terms.
-            </AppCheckbox>
-            <p
-              v-if="submitAttempted && !termsAccepted"
-              class="text-[11px] text-error"
-            >
-              Accept the Platform Terms to continue.
-            </p>
-          </div>
-        </section>
+        <RegistrationConfirmations
+          :items="confirmations"
+          :disabled="isSubmitLocked"
+          @update="(field, checked) => confirmed[field] = checked"
+        />
 
         <div class="space-y-4">
-          <AppAlert
-            v-if="submitAttempted && missingConsentDocuments.length"
-            color="error"
-            variant="soft"
-            title="Review the required checkboxes"
-            :description="`Accept the ${missingConsentDocuments.join(' and ')} above to continue.`"
-          />
-
           <AppAlert
             v-if="submitState.error"
             color="error"
@@ -597,7 +549,7 @@ useSeoMeta({
               variant="solid"
               :loading="submitState.pending"
               :disabled="isSubmitLocked || accountRegistrationBlocked"
-              class="rounded-lg bg-black px-4 py-2 text-white hover:bg-black/90 hover:text-white dark:bg-white dark:text-black dark:hover:bg-[#ECECEC]"
+              class="h-12 w-full rounded-xl bg-black px-5 py-2 sm:w-auto text-white hover:bg-black/90 hover:text-white dark:bg-white dark:text-black dark:hover:bg-[#ECECEC]"
             >
               Continue
             </AppButton>

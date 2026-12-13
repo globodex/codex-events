@@ -123,8 +123,8 @@ describe('participant registration definition', () => {
     expect(definition.application.fields.map(field => field.id)).toEqual(['aiKnowledgeLevel'])
     expect(definition.participation.maxTeammates).toBe(2)
     expect(evaluation.errors[participantRegistrationTeammateFieldId(0, 'email')]).toBe('Enter a valid email address.')
-    expect(evaluation.errors.inPersonAttendanceCommitment).toBe('Confirm in-person attendance commitment to submit.')
-    expect(evaluation.errors.termsAccepted).toBe('Accept Application Terms to submit.')
+    expect(evaluation.errors.inPersonAttendanceCommitment).toBe('Confirm that you can attend in person.')
+    expect(evaluation.errors.termsAccepted).toBe('Agree to the Application Terms to continue.')
     expect(evaluation.firstInvalidFieldId).toBe(participantRegistrationTeammateFieldId(0, 'email'))
   })
 

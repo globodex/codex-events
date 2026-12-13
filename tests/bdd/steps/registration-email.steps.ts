@@ -49,10 +49,11 @@ Given('I began registering for {string} with the unconfirmed email {string}', as
   await page.getByRole('button', { name: 'Check email confirmation' }).click()
   await expect(error).toHaveCount(0)
   await expect(page.getByText('Confirm your email to finish registration')).toBeVisible()
-  await expect(page.getByRole('checkbox', { name: 'I accept the current Platform Terms.' })).toHaveCount(0)
+  await expect(page.getByRole('checkbox', { name: 'I agree to the Platform Terms.' })).toHaveCount(0)
 })
 
 When('I return after confirming my email using {string}', async ({ page }, returnSignal: 'window focus' | 'visibility') => {
+  if (returnSignal === 'visibility') await page.setViewportSize({ width: 360, height: 640 })
   // Simulate app and tab switching. Headless Chromium keeps the fixture page focused.
   await page.evaluate((signal) => {
     window.dispatchEvent(new Event('blur'))
@@ -80,19 +81,35 @@ When('I return after confirming my email using {string}', async ({ page }, retur
 
 Then('I can accept the platform terms and continue registering for {string}', async ({ page }, slug: string) => {
   const continueButton = page.getByRole('button', { name: 'Continue', exact: true })
-  const summary = page.getByRole('alert').filter({ hasText: 'Review the required checkboxes' })
-  await expect(summary).toHaveCount(0)
-  await continueButton.click()
-  await expect(summary).toContainText('Accept the Privacy Policy and Platform Terms above to continue.')
+  const privacy = page.getByRole('checkbox', { name: 'I have read the Privacy Policy.' })
+  const terms = page.getByRole('checkbox', { name: 'I agree to the Platform Terms.' })
+  await expect(page.getByText('0 of 2 complete')).toBeVisible()
+  await terms.check()
+  const read = page.getByRole('button', { name: 'Read Privacy Policy' })
+  await read.click()
+  const dialog = page.getByRole('dialog', { name: 'Privacy Policy' })
+  await expect(dialog).toContainText('E2E privacy policy')
+  await page.keyboard.press('Escape')
+  await expect(read).toBeFocused()
+  await expect(privacy).not.toBeChecked()
+  await expect(terms).toBeChecked()
+  await page.getByRole('button', { name: 'Read Platform Terms' }).click()
+  const termsDialog = page.getByRole('dialog', { name: 'Platform Terms' })
+  await expect(termsDialog).toContainText('E2E platform terms')
+  await termsDialog.getByRole('button', { name: 'Close' }).click()
 
-  await page.getByRole('checkbox', { name: 'I accept the current Platform Terms.' }).check()
+  await continueButton.scrollIntoViewIfNeeded()
+  await expect(privacy).toBeInViewport({ ratio: 1 })
+  await expect(terms).toBeInViewport({ ratio: 1 })
   await continueButton.click()
-  await expect(summary).toContainText('Accept the Privacy Policy above to continue.')
-  await expect(page.getByText('Accept the Privacy Policy to continue.', { exact: true })).toBeVisible()
-  await expect(page.getByText('Accept the Platform Terms to continue.', { exact: true })).toHaveCount(0)
-
-  await page.getByRole('checkbox', { name: 'I accept the current Privacy Policy.' }).check()
-  await expect(summary).toHaveCount(0)
+  await expect(privacy).toBeFocused()
+  await expect(privacy).toHaveAccessibleDescription('Confirm you’ve read the Privacy Policy.')
+  await expect(terms).toBeChecked()
+  await expect(page.getByText('1 of 2 complete')).toBeVisible()
+  await page.keyboard.press('Space')
+  await expect(privacy).toBeChecked()
+  await expect(page.getByText('2 of 2 complete')).toBeVisible()
+  await expect(page.getByText('Confirm you’ve read the Privacy Policy.')).toHaveCount(0)
   await continueButton.click()
   await expect(page).toHaveURL(url => url.pathname === `/events/${slug}/register`)
 })
@@ -117,7 +134,7 @@ Given('I open an event with a second sign-in method', async ({ page }) => {
 
 When('I choose {string} before consent', async ({ page }, button: string) => {
   await expect(page.getByRole('heading', { name: 'Continue to your existing account' })).toBeVisible()
-  await expect(page.getByRole('checkbox', { name: 'I accept the current Platform Terms.' })).toHaveCount(0)
+  await expect(page.getByRole('checkbox', { name: 'I agree to the Platform Terms.' })).toHaveCount(0)
   await page.getByRole('button', { name: button }).click()
 })
 

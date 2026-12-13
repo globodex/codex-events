@@ -124,8 +124,9 @@ function capture() {
       {{ image ? 'Use this photo to find yourself?' : 'Take a selfie or choose a photo of just you' }}
     </h3>
     <p class="max-w-sm text-sm text-muted">
-      This browser saves a face pattern for your account and this event until you clear it.
-      Your selfie and matches stay on this device.
+      Use only your own photo. This browser compares your face with faces in the event photos.
+      Your selfie and matches stay on this device. Your face pattern stays here for this account and event
+      until you choose “Forget my face” or clear site data, even after you sign out.
     </p>
     <p
       v-if="error"

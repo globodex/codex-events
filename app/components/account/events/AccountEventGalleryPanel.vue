@@ -97,17 +97,14 @@ const galleryFilterOptions = computed(() => {
     count: page.viewCounts[view]
   }))
 })
-// The description explains the controls of the people who manage the gallery. Participants have none.
-const panelDescription = computed(() => canManage.value
-  ? 'Upload the full event archive, mark the strongest photos as highlights, and choose which images also appear on the public page.'
-  : ''
-)
-// A participant who adds photos learns who sees them, next to the list they go into.
-const listNote = computed(() => {
-  if (showMine.value) return 'Possible matches. Only you can see this list.'
-  return props.shownView === 'participants' && canAddParticipantPhotos.value
-    ? 'Other participants and the event team can see your photos.'
-    : ''
+const panelDescription = computed(() => {
+  if (canManage.value) {
+    return 'Before making a photo public, check that you can share it. Anyone can then download the original, including any saved location.'
+  }
+  if (canAddParticipantPhotos.value && !showMine.value) {
+    return 'Approved participants and the event team can see your photos. The team can make them public. Anyone who can see a photo can download the original, including any saved location.'
+  }
+  return ''
 })
 const emptyStateDescription = computed(() => {
   if (canManage.value) {
@@ -256,7 +253,7 @@ function toggleHidden({ photo, value }: { photo: EventPhotoRecord, value: boolea
     :filter-options="galleryFilterOptions"
     :can-manage="canManage"
     :can-add-photos="canUpload && !showMine"
-    :list-note="listNote"
+    :list-note="showMine ? 'Possible matches. Only you can see this list.' : ''"
     :has-more-photos="props.hasMorePhotos && !showMine"
     :is-loading-more-photos="props.isLoadingMorePhotos && !showMine"
     :show-curation-badges="true"

@@ -269,7 +269,7 @@ Rules:
 - "Photos of me" searches all visible event team and participant photos on request, including group photos. Matches are estimates. The participant can stop the search, open photos in the usual viewer or search again for new photos. Leaving the list clears the results and stops the search. There are no background searches, emails or alerts.
 - Newly uploaded photos start unhighlighted and not public.
 - The account gallery shows one list of photos at a time, chosen with filter buttons that show the size of each list. Participants get "Highlights" when there are highlights, "All photos" for every photo of the event team, and "From participants". The people who manage the gallery get "All", "Highlighted", "Not highlighted", "Public", and "From participants". The gallery opens with the first of these lists that it offers the person. A list shows its 60 oldest photos first and loads the next 60 when the person nears its end, in the list or in the opened photo viewer. The photo viewer leads from one photo of the list to the next and stops at the first and at the last photo. The photos of a list stand next to each other in columns as a mosaic: every photo keeps its shape, the next photo goes into the shortest column, and a photo keeps its place when more photos are loaded. A phone shows two columns to a participant and one column to the people who manage the gallery, whose photos carry controls.
-- The gallery lists participant photos in their own list, "From participants". Everyone who can view the gallery sees a participant photo there as soon as it is uploaded. The list is also offered, empty, to a participant who can add photos, and a line there tells them that other participants and the event team can see their photos. Only the people who manage the gallery see who added a participant photo and the file name of a photo.
+- The gallery lists participant photos in their own list, "From participants". Everyone who can view the gallery sees a participant photo there as soon as it is uploaded. The list is also offered, empty, to a participant who can add photos, and a notice beside the upload action explains who can see and publish photos and that original downloads can include location data. Only the people who manage the gallery see who added a participant photo and the file name of a photo.
 - The highlighted view of the account gallery lists the highlighted photos of the event team. Participant photos are listed in their own list, so the account gallery offers no highlight control for them.
 - The people who manage the gallery can hide a participant photo and show it again. Only participant photos can be hidden. Hiding a photo also takes it off the public event page, and showing it again does not make it public again. A hidden photo keeps its highlight.
 - A hidden photo is neither listed nor delivered to approved participants, including the participant who added it, or to the public. This covers the preview, the full display, and the download. The people who manage the gallery still see it, marked as hidden.
@@ -314,7 +314,8 @@ Current platform document types:
 
 Rules:
 
-- Platform registration and re-consent use platform-wide documents only.
+- Registration and renewed confirmation show two unchecked boxes together above Continue. The person acknowledges reading the Privacy Policy and agrees to the Platform Terms. Neither choice opts anyone into face search. Read opens the exact version for that box without changing either choice. A changed document clears its own check.
+- Both registration forms show how many required confirmations are complete and focus the first missing field on submission. A checked box stays checked while another is corrected.
 - The public Privacy Policy and Terms pages render the current platform document version for their document type.
 - The application-owned `/account/register` flow records exact accepted platform-document versions in product data.
 - When Auth0 account linking resolves an existing platform account, platform-document acceptance is evaluated on the linked platform account.
@@ -470,7 +471,8 @@ Rules:
 - Admin-managed withdrawal is blocked if dismantling the participant's team would affect an active draft, submitted, or locked submission.
 - Restoring a withdrawn application does not restore team membership, dissolved teams, or closed join requests created by the withdrawal.
 - Blind judging uses application information without exposing team identity.
-- When the event has current application terms, user application acceptance references the exact application terms version accepted for that event.
+- The final registration step, after any talk proposal, groups only the confirmations the event requires. Attendance and agreement to the Application Terms are independent choices. Read opens the current event terms without checking the box. Submission references the exact version accepted when the event requires terms.
+- Before submission, participants see that an eligible certificate is public by default and where to hide it.
 - A user can submit a `UserApplication` only if the user profile satisfies the event's currently visible required profile fields.
 - If an event is marked as an in-person event, a user application requires explicit commitment to attend in person on the event date in that city and country after approval.
 - A user application records a registration team-intent hint only when participation mode is visible. The hint is `solo`, `team`, or `unknown`.

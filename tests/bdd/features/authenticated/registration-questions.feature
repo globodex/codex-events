@@ -9,6 +9,8 @@ Feature: Registration questions
     Then I should be asked to answer the question "What do you want to build today?"
     When I answer the question "What do you want to build today?" with "A check-in helper"
     And I tick "Student at TU Wien" and "Exchange student" for "What is your connection to TU Wien?"
+    When I agree to the event terms on my phone and miss the attendance checkbox
+    Then I can confirm attendance without checking the terms again
     And I send my registration
     Then the event admin should read my answer "A check-in helper" to "What do you want to build today?" in the participant list of "registration-questions-fixture-event"
     And the answer to "What is your connection to TU Wien?" should list "Student at TU Wien" and "Exchange student"

@@ -173,7 +173,7 @@ const addSectionTitle = computed(() =>
 const addSectionDescription = computed(() =>
   props.role === 'judge'
     ? 'Search by name, email, or user ID. Admins can also review submissions when judging is enabled for their admin assignment.'
-    : 'Search by name, email, or user ID. Staff and judge access stay separate unless the person is already an event admin.'
+    : 'Only event admins can be both staff and judges. Tell staff their certificate, including any mentor assignment, becomes public when you mark the event complete. They can hide it in Overview.'
 )
 const emptyCandidateMessage = computed(() =>
   appliedCandidateSearch.value.length > 0

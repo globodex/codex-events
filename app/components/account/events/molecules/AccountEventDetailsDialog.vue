@@ -12,9 +12,7 @@ import {
 
 import AppButton from '~/components/AppButton.vue'
 
-// The "Details" button of a card on the Agenda tab, and the popup it opens.
-// The button sits in the bottom right corner of the card. So the card needs `relative`, and it
-// keeps that corner free.
+// The default trigger sits in the bottom right corner of a relative agenda card.
 defineProps<{
   title: string
   /** One line under the title, for example the time and the room. */
@@ -25,12 +23,14 @@ defineProps<{
 <template>
   <DialogRoot>
     <DialogTrigger as-child>
-      <AppButton
-        label="Details"
-        variant="soft"
-        size="xs"
-        class="absolute right-2 bottom-2 h-6"
-      />
+      <slot name="trigger">
+        <AppButton
+          label="Details"
+          variant="soft"
+          size="xs"
+          class="absolute right-2 bottom-2 h-6"
+        />
+      </slot>
     </DialogTrigger>
 
     <DialogPortal>

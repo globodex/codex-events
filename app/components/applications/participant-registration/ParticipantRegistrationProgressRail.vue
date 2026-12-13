@@ -7,9 +7,6 @@ import type {
 const props = defineProps<{
   evaluation: ParticipantRegistrationEvaluation
   progressPercent: number
-  submitLabel: string
-  showSubmit?: boolean
-  submitting?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -78,21 +75,5 @@ const emit = defineEmits<{
         </button>
       </li>
     </ol>
-
-    <div
-      v-if="props.showSubmit"
-      class="p-3"
-    >
-      <AppButton
-        type="submit"
-        color="neutral"
-        variant="solid"
-        :loading="props.submitting"
-        :disabled="props.submitting"
-        class="w-full justify-center bg-black text-white hover:bg-black/90 hover:text-white dark:bg-white dark:text-black dark:hover:bg-[#ECECEC]"
-      >
-        {{ props.submitLabel }}
-      </AppButton>
-    </div>
   </aside>
 </template>

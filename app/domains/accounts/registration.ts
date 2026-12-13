@@ -26,8 +26,8 @@ export function getUnverifiedIdentityEmailMessage(email: string) {
 
 export function getAccountRegistrationIntro() {
   return {
-    title: 'Finish account registration',
-    description: 'Review the current platform Privacy Policy and Platform Terms, then accept both to continue into your account and event workspaces.'
+    title: 'Review and continue',
+    description: ''
   }
 }
 

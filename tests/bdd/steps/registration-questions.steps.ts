@@ -67,6 +67,32 @@ When('I tick {string} and {string} for {string}', async ({ page }, first: string
   await choices.getByRole('checkbox', { name: second }).check()
 })
 
+When('I agree to the event terms on my phone and miss the attendance checkbox', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 })
+  const register = page.getByRole('button', { name: 'Register', exact: true })
+  await register.scrollIntoViewIfNeeded()
+  const group = page.getByRole('group', { name: /Required confirmations/ })
+  await expect(group.getByRole('checkbox').first()).toBeInViewport({ ratio: 1 })
+  await expect(group.getByRole('checkbox').last()).toBeInViewport({ ratio: 1 })
+  await group.getByRole('button', { name: 'Read Application Terms' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Application Terms' })
+  await expect(dialog).toContainText('Bring your event pass.')
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  const terms = group.getByRole('checkbox', { name: 'I agree to the Application Terms.' })
+  await expect(terms).not.toBeChecked()
+  await terms.check()
+  await register.click()
+})
+
+Then('I can confirm attendance without checking the terms again', async ({ page }) => {
+  const attendance = page.getByRole('checkbox', { name: /attend in person/ })
+  await expect(attendance).toBeFocused()
+  await expect(attendance).toHaveAccessibleDescription('Confirm that you can attend in person.')
+  await expect(page.getByRole('checkbox', { name: 'I agree to the Application Terms.' })).toBeChecked()
+  await attendance.check()
+  await expect(page.getByText('2 of 2 complete')).toBeVisible()
+})
+
 When('I send my registration', async ({ page }) => {
   const [response] = await Promise.all([
     page.waitForResponse(candidate => candidate.url().endsWith('/applications') && candidate.request().method() === 'POST'),
@@ -74,6 +100,11 @@ When('I send my registration', async ({ page }) => {
   ])
 
   expect(response.ok(), await response.text()).toBe(true)
+  expect(response.request().postDataJSON()).toMatchObject({
+    applicationTermsDocumentId: 'terms_registration_questions',
+    inPersonAttendanceCommitment: true
+  })
+  await page.setViewportSize({ width: 1280, height: 720 })
 })
 
 // This step signs the browser in as the event admin. Later steps can only read the participant list it opens.

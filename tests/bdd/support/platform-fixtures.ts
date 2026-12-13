@@ -1596,6 +1596,7 @@ function buildFixtureSql(personas: StablePersona[]) {
       id, event_id, document_type, version, title, content, published_at, created_at
     ) values
       (${sqlLiteral(fixtureApplicationTermsId)}, ${sqlLiteral(fixtureEventId)}, 'application_terms', 1, 'Application Terms', 'E2E application terms', ${sqlLiteral(fixtureTimestamp)}, ${sqlLiteral(fixtureTimestamp)}),
+      ('terms_registration_questions', ${sqlLiteral(fixtureRegistrationQuestionsEventId)}, 'application_terms', 1, 'Registration terms', 'Bring your event pass.', ${sqlLiteral(fixtureTimestamp)}, ${sqlLiteral(fixtureTimestamp)}),
       (${sqlLiteral(fixtureParticipantApplicationTermsId)}, ${sqlLiteral(fixtureParticipantApplicationEventId)}, 'application_terms', 1, 'Participant Application Terms', 'E2E participant application terms', ${sqlLiteral(fixtureTimestamp)}, ${sqlLiteral(fixtureTimestamp)}),
       (${sqlLiteral(fixtureApiTeamFormationTermsId)}, ${sqlLiteral(fixtureApiTeamFormationEventId)}, 'application_terms', 1, 'API Team Formation Terms', 'E2E API team formation terms', ${sqlLiteral(fixtureTimestamp)}, ${sqlLiteral(fixtureTimestamp)}),
       (${sqlLiteral(fixtureParticipantProfileRequirementTermsId)}, ${sqlLiteral(fixtureParticipantProfileRequirementEventId)}, 'application_terms', 1, 'Participant Profile Requirement Terms', 'E2E participant profile requirement terms', ${sqlLiteral(fixtureTimestamp)}, ${sqlLiteral(fixtureTimestamp)}),
@@ -1858,6 +1859,9 @@ function buildFixtureSql(personas: StablePersona[]) {
       set current_application_terms_document_id = ${sqlLiteral(fixtureApplicationTermsId)},
           current_winner_terms_document_id = ${sqlLiteral(fixtureWinnerTermsId)}
       where id = ${sqlLiteral(fixtureEventId)}`,
+    `update events
+      set in_person_event = 1, current_application_terms_document_id = 'terms_registration_questions'
+      where id = ${sqlLiteral(fixtureRegistrationQuestionsEventId)}`,
     `update events
       set current_application_terms_document_id = ${sqlLiteral(fixtureParticipantApplicationTermsId)}
       where id = ${sqlLiteral(fixtureParticipantApplicationEventId)}`,
