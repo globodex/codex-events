@@ -528,7 +528,7 @@ Key characteristics:
 - The certificate date is the earliest agenda item start when the event has agenda items, otherwise the submission window start, formatted in UTC.
 - A Hackathon certificate names the track of the participant team's `submitted` or `locked` submission when that submission has a track. Build and Meetup certificates do not name a track.
 - A completed Hackathon's certificate also names the participant team, the submitted project, the team's final placement, and the prize names the team won, resolved from the competition outcome model. These outcome details never appear before the event is `completed`, matching public winner visibility.
-- Certificates with a top-three placement present gold, silver, or bronze trophy treatments on the certificate card and the social-preview image.
+- The certificate card, social-preview image, and PDF show a gold trophy for first place, silver for second, and bronze for third.
 - The certificate ID is derived from the event type, city, certificate date, and participant name, with the user application identifier as the fallback for names without usable characters.
 - The certificate page at `/events/:slug/:userId` and all of its reads — JSON, social-preview image, and PDF — are public, matching the shareable nature of the certificate link.
 - The certificate page is the live verification record for the certificate. The PDF embeds a QR code that resolves back to that page, and the page exposes schema.org structured data describing the credential.

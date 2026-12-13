@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { usePreferredReducedMotion } from '@vueuse/core'
 
+import { certificateFoilDataUrl, certificateMetals } from '#shared/domains/events/certificate-design'
 import type { EventCertificate } from '#shared/domains/events/certificates'
 import {
   eventCertificateTypeLabels,
@@ -17,6 +18,7 @@ const props = defineProps<{
 }>()
 
 const isHolo = computed(() => props.variant !== 'normal')
+const foil = computed(() => certificateFoilDataUrl(props.certificate.eventType))
 const markGradientId = useId()
 const stageElement = ref<HTMLElement | null>(null)
 const isPointerActive = ref(false)
@@ -93,12 +95,13 @@ const cardStyle = computed(() => ({
 }))
 
 const glareStyle = computed(() => ({
-  background: `radial-gradient(circle at ${glareX.value.toFixed(1)}% ${glareY.value.toFixed(1)}%, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.06) 30%, rgba(255, 255, 255, 0) 60%)`,
-  opacity: isPointerActive.value ? 1 : 0.6
+  transform: `translate(${glareX.value - 50}%, ${glareY.value - 50}%)`,
+  opacity: isPointerActive.value ? 1 : 0
 }))
 
 const sheenStyle = computed(() => ({
-  backgroundPosition: `${(50 + tiltX.value * 5).toFixed(1)}% 0%`
+  transform: `translateX(${tiltX.value * 7}%)`,
+  opacity: isPointerActive.value ? 1 : 0
 }))
 
 const isCelebrating = ref(false)
@@ -150,22 +153,15 @@ const placementLabel = computed(() => props.certificate.placement
   ? formatEventCertificatePlacement(props.certificate.placement).toUpperCase()
   : '')
 
+const placementStyle = computed(() => {
+  if (!placementTier.value || !isHolo.value) return
+  const { ink, edge, metal } = certificateMetals[placementTier.value]
+  return { 'color': ink, '--edge': edge, '--metal': metal }
+})
+
 const participantNameSize = computed(() => {
   const length = props.certificate.participantName.length
-
-  if (length <= 14) {
-    return '7.4cqw'
-  }
-
-  if (length <= 22) {
-    return '5.9cqw'
-  }
-
-  if (length <= 32) {
-    return '4.1cqw'
-  }
-
-  return '3.3cqw'
+  return `${Math.min(7.6, Math.max(3.2, 94 / length))}cqw`
 })
 </script>
 
@@ -191,22 +187,11 @@ const participantNameSize = computed(() => {
         :aria-label="`${certificate.participantName} — Certificate of Participation, ${certificate.eventName}`"
       >
         <template v-if="isHolo">
-          <div
-            class="certificate-card__grid"
-            aria-hidden="true"
-          />
-          <div
-            class="certificate-card__dots certificate-card__dots--top"
-            aria-hidden="true"
-          />
-          <div
-            class="certificate-card__dots certificate-card__dots--right"
-            aria-hidden="true"
-          />
-          <div
-            class="certificate-card__rings"
-            aria-hidden="true"
-          />
+          <img
+            :src="foil"
+            alt=""
+            class="pointer-events-none absolute inset-0 size-full"
+          >
           <div
             class="certificate-card__sheen"
             :class="{ 'certificate-card__sheen--celebrating': isCelebrating }"
@@ -218,18 +203,6 @@ const participantNameSize = computed(() => {
             :style="glareStyle"
             aria-hidden="true"
           />
-          <span
-            class="certificate-card__spark left-[26%] top-[18%] text-[1.7cqw]"
-            aria-hidden="true"
-          >+</span>
-          <span
-            class="certificate-card__spark left-[8%] top-[62%] text-[1.3cqw]"
-            aria-hidden="true"
-          >+</span>
-          <span
-            class="certificate-card__spark left-[58%] top-[12%] text-[1.2cqw]"
-            aria-hidden="true"
-          >+</span>
         </template>
 
         <img
@@ -237,7 +210,7 @@ const participantNameSize = computed(() => {
           :src="platformMarkWhite"
           alt=""
           aria-hidden="true"
-          class="certificate-card__mark absolute right-[4.5cqw] top-[9%] z-0 w-[max(44px,13cqw)]"
+          class="certificate-card__mark absolute right-[3.6cqw] top-[6%] z-0 w-[9cqw]"
         >
         <svg
           v-else
@@ -330,18 +303,19 @@ const participantNameSize = computed(() => {
         </svg>
 
         <div
-          class="relative z-10 flex h-full flex-col px-[4.4cqw] py-[3.4cqw]"
+          class="relative z-10 flex min-h-[inherit] flex-col px-[5cqw] py-[3.8cqw]"
           aria-hidden="true"
         >
-          <p class="absolute left-[4.4cqw] top-[3.4cqw] text-[length:var(--certificate-wordmark-size)] font-bold leading-[1.45] tracking-[var(--certificate-wordmark-tracking)] text-[var(--certificate-ink-strong)]">
+          <p class="absolute left-[4.5cqw] top-[3.8cqw] text-[length:var(--certificate-wordmark-size)] font-bold leading-[1.45] tracking-[var(--certificate-wordmark-tracking)] text-[var(--certificate-ink-strong)]">
             CODEX<br>EVENTS
           </p>
 
-          <div class="flex flex-1 flex-col items-center justify-center text-center">
+          <div class="certificate-card__body flex flex-1 flex-col items-center justify-center text-center">
             <p
               v-if="placementTier"
               class="certificate-card__placement mb-[max(5px,1.3cqw)]"
               :class="`certificate-card__placement--${placementTier}`"
+              :style="placementStyle"
               data-testid="certificate-card-placement"
             >
               <AppIcon
@@ -350,21 +324,28 @@ const participantNameSize = computed(() => {
               />
               {{ placementLabel }}
             </p>
-            <p class="text-[max(8px,1.45cqw)] font-semibold tracking-[var(--certificate-title-tracking)] text-[var(--certificate-ink)]">
+            <div
+              v-else-if="isHolo"
+              class="certificate-card__ornament"
+            />
+            <p class="text-[max(8px,1.4cqw)] font-semibold tracking-[var(--certificate-title-tracking)] text-[var(--certificate-ink)]">
               CERTIFICATE OF PARTICIPATION
             </p>
             <p
-              class="certificate-card__name mt-[max(6px,1.6cqw)] max-w-[68cqw] font-semibold uppercase leading-[1.08] tracking-[0.05em]"
+              class="certificate-card__name mt-[max(6px,1.2cqw)] max-w-[68cqw] font-bold uppercase leading-[1.12] tracking-[0.015em]"
               :style="{ fontSize: participantNameSize }"
             >
               {{ certificate.participantName }}
             </p>
-            <p class="mt-[max(8px,2cqw)] rounded-full border border-[var(--certificate-pill-border)] px-[max(10px,2.6cqw)] py-[max(3px,0.85cqw)] text-[max(8px,1.4cqw)] font-semibold uppercase tracking-[var(--certificate-pill-tracking)] text-[var(--certificate-ink)]">
+            <p class="certificate-card__event">
               {{ certificate.eventName }}
             </p>
           </div>
 
-          <div class="certificate-card__footer">
+          <div
+            class="certificate-card__footer"
+            :class="{ 'certificate-card__footer--track': certificate.trackName }"
+          >
             <div class="flex items-center gap-[max(7px,1.1cqw)]">
               <span class="certificate-card__icon-tile">
                 <AppIcon
@@ -403,7 +384,7 @@ const participantNameSize = computed(() => {
                 </span>
                 <span class="flex min-w-0 flex-col gap-[max(2px,0.4cqw)]">
                   <span class="text-[max(7px,1cqw)] font-semibold tracking-[0.28em] text-[var(--certificate-ink-soft)]">TRACK</span>
-                  <span class="truncate whitespace-nowrap text-[max(9px,1.5cqw)] font-semibold text-[var(--certificate-ink-strong)]">{{ certificate.trackName }}</span>
+                  <span class="line-clamp-2 whitespace-normal text-[max(9px,1.5cqw)] font-semibold leading-tight wrap-anywhere text-[var(--certificate-ink-strong)]">{{ certificate.trackName }}</span>
                 </span>
               </div>
             </template>
@@ -452,11 +433,9 @@ const participantNameSize = computed(() => {
   --certificate-ink-strong: #ffffff;
   --certificate-ink: rgba(255, 255, 255, 0.9);
   --certificate-ink-soft: rgba(255, 255, 255, 0.85);
-  --certificate-pill-border: rgba(255, 255, 255, 0.55);
-  --certificate-wordmark-size: max(14px, 2.34cqw);
-  --certificate-wordmark-tracking: 0.42em;
-  --certificate-title-tracking: 0.4em;
-  --certificate-pill-tracking: 0.34em;
+  --certificate-wordmark-size: 1.65cqw;
+  --certificate-wordmark-tracking: 0.32em;
+  --certificate-title-tracking: 0.35em;
 }
 
 .certificate-card-perspective {
@@ -466,60 +445,32 @@ const participantNameSize = computed(() => {
 
 .certificate-card {
   position: relative;
-  aspect-ratio: 2.35 / 1;
-  border-radius: clamp(14px, 2.6cqw, 30px);
-  border: 1.5px solid var(--certificate-frame);
+  min-height: 47cqw;
+  border-radius: 2.9cqw;
+  border: 1px solid rgb(255 255 255 / 65%);
   overflow: hidden;
-  will-change: transform;
-  background:
-    radial-gradient(90% 160% at 0% 0%, var(--certificate-glow-left) 0%, rgba(0, 0, 0, 0) 55%),
-    radial-gradient(95% 170% at 100% 100%, var(--certificate-glow-right) 0%, rgba(0, 0, 0, 0) 58%),
-    linear-gradient(112deg, var(--certificate-from) 0%, var(--certificate-via) 48%, var(--certificate-to) 100%);
+  isolation: isolate;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.5),
-    inset 0 0 70px rgba(255, 255, 255, 0.07),
-    0 0 50px -6px var(--certificate-edge-glow),
-    0 38px 90px -22px rgba(0, 0, 0, 0.85);
+    0 0 36px -9px var(--certificate-edge-glow),
+    0 24px 60px -28px var(--certificate-edge-glow);
 }
 
 .certificate-card-stage--build {
-  --certificate-from: #0a1186;
-  --certificate-via: #2f33d8;
-  --certificate-to: #7a5cf0;
-  --certificate-glow-left: rgba(48, 92, 255, 0.55);
-  --certificate-glow-right: rgba(151, 120, 255, 0.5);
-  --certificate-frame: rgba(196, 208, 255, 0.7);
   --certificate-edge-glow: rgba(91, 105, 255, 0.55);
-  --certificate-dot: rgba(150, 190, 255, 0.55);
 }
 
 .certificate-card-stage--hackathon {
-  --certificate-from: #560a9b;
-  --certificate-via: #a519c2;
-  --certificate-to: #ea4581;
-  --certificate-glow-left: rgba(190, 70, 255, 0.55);
-  --certificate-glow-right: rgba(255, 92, 150, 0.55);
-  --certificate-frame: rgba(255, 214, 240, 0.65);
   --certificate-edge-glow: rgba(232, 86, 180, 0.5);
-  --certificate-dot: rgba(255, 160, 210, 0.55);
 }
 
 .certificate-card-stage--meetup {
-  --certificate-from: #013f70;
-  --certificate-via: #0782c3;
-  --certificate-to: #2cd4c4;
-  --certificate-glow-left: rgba(36, 158, 255, 0.55);
-  --certificate-glow-right: rgba(80, 240, 220, 0.5);
-  --certificate-frame: rgba(188, 242, 248, 0.65);
   --certificate-edge-glow: rgba(45, 205, 220, 0.5);
-  --certificate-dot: rgba(140, 235, 230, 0.55);
 }
 
 .certificate-card-stage--normal {
   --certificate-ink-strong: #131c3f;
   --certificate-ink: #313b5e;
   --certificate-ink-soft: #5b647c;
-  --certificate-pill-border: rgba(19, 28, 63, 0.22);
 }
 
 .certificate-card-stage--normal.certificate-card-stage--build {
@@ -613,58 +564,22 @@ const participantNameSize = computed(() => {
   opacity: 0.55;
 }
 
-.certificate-card__grid {
-  position: absolute;
-  inset: 0;
-  background-image:
-    radial-gradient(120% 140% at 50% 50%, rgba(0, 0, 0, 0) 55%, rgba(8, 6, 40, 0.5) 100%),
-    linear-gradient(rgba(255, 255, 255, 0.055) 1px, rgba(0, 0, 0, 0) 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.055) 1px, rgba(0, 0, 0, 0) 1px);
-  background-size: 100% 100%, 2.4cqw 2.4cqw, 2.4cqw 2.4cqw;
-  pointer-events: none;
+.certificate-card__ornament {
+  position: relative;
+  width: 15cqw;
+  height: 2.8cqw;
+  margin-bottom: 1.6cqw;
+  background: linear-gradient(90deg, transparent, white 38%, transparent 38% 62%, white 62%, transparent) center / 100% 1px no-repeat;
 }
 
-.certificate-card__dots {
-  position: absolute;
-  background-image: radial-gradient(circle at 0.35cqw 0.35cqw, var(--certificate-dot) 0.22cqw, rgba(0, 0, 0, 0) 0.26cqw);
-  background-size: 1.5cqw 1.5cqw;
-  pointer-events: none;
-}
-
-.certificate-card__dots--top {
-  top: 6%;
-  left: 3.5%;
-  width: 24%;
-  height: 42%;
-  mask-image: radial-gradient(120% 120% at 0% 0%, #000 30%, rgba(0, 0, 0, 0) 75%);
-}
-
-.certificate-card__dots--right {
-  right: 2.5%;
-  top: 6%;
-  width: 26%;
-  height: 70%;
-  mask-image: radial-gradient(120% 120% at 100% 0%, #000 30%, rgba(0, 0, 0, 0) 75%);
-}
-
-.certificate-card__rings {
-  position: absolute;
-  left: 50%;
-  top: 46%;
-  width: 46cqw;
-  height: 46cqw;
-  transform: translate(-50%, -50%);
-  border-radius: 9999px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  pointer-events: none;
-}
-
-.certificate-card__rings::after {
+.certificate-card__ornament::before {
   content: '';
   position: absolute;
-  inset: 16%;
-  border-radius: 9999px;
-  border: 1px solid rgba(255, 255, 255, 0.10);
+  inset: 0;
+  margin: auto;
+  width: 2.8cqw;
+  background: white;
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
 }
 
 .certificate-card__placement {
@@ -675,69 +590,56 @@ const participantNameSize = computed(() => {
   border: 1px solid;
   padding: max(3px, 0.55cqw) max(10px, 1.8cqw);
   font-size: max(8px, 1.25cqw);
-  font-weight: 600;
-  letter-spacing: 0.3em;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  border-color: var(--edge);
+  background: linear-gradient(115deg, var(--metal), var(--edge) 27%, var(--metal) 55%, var(--edge) 95%);
+  box-shadow: inset 0 1px 0 white, 0 0 2cqw color-mix(in srgb, var(--metal) 38%, transparent);
 }
 
-.certificate-card__placement--gold {
-  color: #ffe9a8;
-  border-color: rgba(255, 214, 110, 0.75);
-  background: rgba(120, 84, 12, 0.4);
-  box-shadow: 0 0 1.8cqw rgba(255, 200, 80, 0.45);
-}
-
-.certificate-card__placement--silver {
-  color: #eef2f8;
-  border-color: rgba(226, 232, 240, 0.72);
-  background: rgba(82, 92, 108, 0.42);
-  box-shadow: 0 0 1.8cqw rgba(214, 224, 238, 0.4);
-}
-
-.certificate-card__placement--bronze {
-  color: #ffd9b8;
-  border-color: rgba(228, 168, 112, 0.72);
-  background: rgba(112, 62, 20, 0.45);
-  box-shadow: 0 0 1.8cqw rgba(238, 162, 90, 0.4);
-}
-
-.certificate-card__sheen {
-  position: absolute;
-  inset: 0;
-  background-image: linear-gradient(112deg, rgba(255, 255, 255, 0) 36%, rgba(255, 255, 255, 0.30) 48%, rgba(255, 255, 255, 0.05) 55%, rgba(255, 255, 255, 0) 66%);
-  background-size: 220% 100%;
-  mix-blend-mode: screen;
-  pointer-events: none;
-}
-
+.certificate-card__sheen,
 .certificate-card__glare {
   position: absolute;
   inset: 0;
-  mix-blend-mode: overlay;
-  transition: opacity 400ms ease;
+  mix-blend-mode: screen;
   pointer-events: none;
+  transition: opacity 450ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.certificate-card__spark {
-  position: absolute;
-  color: rgba(255, 255, 255, 0.75);
-  font-weight: 300;
-  line-height: 1;
-  pointer-events: none;
+.certificate-card__sheen {
+  background: linear-gradient(112deg,
+    transparent 25%, #f9a2ff24 32%, #60d4ff3d 39%, #e5ffff55 43%, #fff4bb21 46%,
+    transparent 52%, #ff98e022 57%, #bc9cff38 59%, transparent 68%);
+}
+
+.certificate-card__glare {
+  background: radial-gradient(closest-side, #ffffff54, #affdff21 42%, transparent);
 }
 
 .certificate-card__mark {
-  filter: drop-shadow(0 0 1.6cqw rgba(170, 150, 255, 0.65));
-  opacity: 0.95;
+  filter: brightness(1.3) drop-shadow(0 0 1.4cqw #fff6);
 }
 
 .certificate-card__name {
-  background-image: linear-gradient(180deg, #ffffff 16%, #dfe6ff 52%, #aebcff 100%);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  background-image: linear-gradient(176deg, #97e5ff, #fff 29%, #fff 44%, #dbdfff 59%, #fff 79%, #c8efff);
   background-clip: text;
   -webkit-background-clip: text;
   color: transparent;
-  filter:
-    drop-shadow(0 0.35cqw 0.1cqw rgba(20, 16, 70, 0.45))
-    drop-shadow(0 0.9cqw 2cqw rgba(30, 20, 120, 0.5));
+  filter: drop-shadow(0 0.2cqw 0.12cqw #11094266) drop-shadow(0 0.6cqw 1.5cqw #11094266);
+}
+
+.certificate-card__event {
+  margin-top: max(6px, 1.6cqw);
+  max-width: 62cqw;
+  color: var(--certificate-ink-strong);
+  font-size: max(11px, 2.25cqw);
+  font-weight: 500;
+  letter-spacing: 0.035em;
+  line-height: 1.25;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 
 .certificate-card__icon-tile {
@@ -757,6 +659,10 @@ const participantNameSize = computed(() => {
   display: flex;
   align-items: center;
   justify-content: space-evenly;
+  gap: 1cqw;
+  white-space: nowrap;
+  padding-top: 2.1cqw;
+  border-top: 1px solid color-mix(in srgb, var(--certificate-ink) 32%, transparent);
 }
 
 .certificate-card__divider {
@@ -766,29 +672,46 @@ const participantNameSize = computed(() => {
   flex: none;
 }
 
-@container (max-width: 480px) {
+@container (max-width: 720px) {
+  .certificate-card__icon-tile {
+    display: none;
+  }
+}
+
+@container (max-width: 530px) {
   .certificate-card {
-    aspect-ratio: 1.6 / 1;
-    --certificate-wordmark-size: 11px;
-    --certificate-wordmark-tracking: 0.3em;
-    --certificate-title-tracking: 0.24em;
-    --certificate-pill-tracking: 0.2em;
+    min-height: 68cqw;
+    --certificate-wordmark-size: 2.25cqw;
+    --certificate-wordmark-tracking: 0.22em;
+    --certificate-title-tracking: 0.18em;
+  }
+
+  .certificate-card__body {
+    padding-block: 5cqw;
   }
 
   .certificate-card__footer {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: auto auto;
     justify-content: center;
-    gap: 10px 22px;
+    gap: 1.6cqw 4cqw;
+    border-top: 0;
+    padding-top: 3cqw;
+    text-align: center;
+  }
+
+  .certificate-card__footer--track {
+    grid-template-columns: auto auto minmax(0, auto);
   }
 
   .certificate-card__divider {
     display: none;
   }
 
-  .certificate-card__rings {
-    top: 50%;
-    width: 70cqw;
-    height: 70cqw;
+  .certificate-card__footer > :last-child {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: center;
   }
 }
 
@@ -810,25 +733,19 @@ const participantNameSize = computed(() => {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .certificate-card--celebrating,
-  .certificate-card__sheen--celebrating,
-  .certificate-card__celebration-spark {
-    animation: none;
-  }
-}
-
 .certificate-card__sheen--celebrating {
-  animation: certificate-sheen-sweep 1.7s ease-in-out;
+  animation: certificate-sheen-sweep 1.7s cubic-bezier(0.3, 0, 0.2, 1);
 }
 
 @keyframes certificate-sheen-sweep {
-  0% {
-    background-position: 175% 0%;
+  from {
+    transform: translateX(-75%);
+    opacity: 1;
   }
 
-  100% {
-    background-position: -75% 0%;
+  to {
+    transform: translateX(75%);
+    opacity: 1;
   }
 }
 
@@ -867,5 +784,12 @@ const participantNameSize = computed(() => {
   background: radial-gradient(50% 100% at 50% 0%, var(--certificate-edge-glow, rgba(124, 92, 255, 0.5)) 0%, rgba(0, 0, 0, 0) 75%);
   filter: blur(14px);
   opacity: 0.8;
+}
+@media (prefers-reduced-motion: reduce) {
+  .certificate-card--celebrating,
+  .certificate-card__sheen--celebrating,
+  .certificate-card__celebration-spark {
+    animation: none;
+  }
 }
 </style>

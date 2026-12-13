@@ -1,10 +1,17 @@
 import fontkit from '@pdf-lib/fontkit'
-import type { PDFFont, PDFImage, PDFPage } from 'pdf-lib'
-import { PDFDocument, rgb } from 'pdf-lib'
+import type { PDFFont, PDFPage } from 'pdf-lib'
+import {
+  PDFDocument, PDFName, PDFOperator, PDFOperatorNames,
+  popGraphicsState, pushGraphicsState, rgb, scale, setGraphicsState, translate
+} from 'pdf-lib'
 import qrcode from 'qrcode-generator'
 
 import { loadCertificateBadge } from '#server/domains/events/certificate-badge'
 import { loadCertificateFonts } from '#server/domains/events/certificate-fonts'
+import {
+  certificateEngraving, certificateFinishes, certificateGlints,
+  certificateMetals, glintPath, trophyPath
+} from '#shared/domains/events/certificate-design'
 import type {
   EventCertificate,
   EventCertificateEventType
@@ -17,98 +24,32 @@ import {
 
 const pageWidth = 841.89
 const pageHeight = 595.28
-const pageMargin = 56
-
-interface RgbColor {
-  r: number
-  g: number
-  b: number
-}
-
-interface CertificatePdfPalette {
-  gradientFrom: RgbColor
-  gradientVia: RgbColor
-  gradientTo: RgbColor
-  accent: ReturnType<typeof rgb>
-  accentSoft: ReturnType<typeof rgb>
-  dot: ReturnType<typeof rgb>
-}
-
-function hexColor(hex: string): RgbColor {
-  return {
-    r: parseInt(hex.slice(1, 3), 16) / 255,
-    g: parseInt(hex.slice(3, 5), 16) / 255,
-    b: parseInt(hex.slice(5, 7), 16) / 255
-  }
-}
-
-const certificatePdfPalettes: Record<EventCertificateEventType, CertificatePdfPalette> = {
-  build: {
-    gradientFrom: hexColor('#0a1186'),
-    gradientVia: hexColor('#2f33d8'),
-    gradientTo: hexColor('#7a5cf0'),
-    accent: rgb(0.81, 0.84, 1),
-    accentSoft: rgb(0.77, 0.82, 1),
-    dot: rgb(0.59, 0.75, 1)
-  },
-  hackathon: {
-    gradientFrom: hexColor('#560a9b'),
-    gradientVia: hexColor('#a519c2'),
-    gradientTo: hexColor('#ea4581'),
-    accent: rgb(1, 0.85, 0.93),
-    accentSoft: rgb(1, 0.81, 0.91),
-    dot: rgb(1, 0.63, 0.82)
-  },
-  meetup: {
-    gradientFrom: hexColor('#013f70'),
-    gradientVia: hexColor('#0782c3'),
-    gradientTo: hexColor('#2cd4c4'),
-    accent: rgb(0.79, 0.96, 0.95),
-    accentSoft: rgb(0.74, 0.93, 0.92),
-    dot: rgb(0.55, 0.92, 0.9)
-  }
-}
-
-const goldText = rgb(1, 0.91, 0.66)
-const goldBorder = rgb(1, 0.84, 0.43)
-const goldFill = rgb(0.47, 0.33, 0.05)
-const whiteText = rgb(0.99, 0.99, 1)
+const pageMargin = 44
+const whiteText = rgb(1, 1, 1)
 const mutedText = rgb(0.92, 0.92, 0.98)
 
-function lerpColor(from: RgbColor, to: RgbColor, ratio: number) {
-  return rgb(
-    from.r + (to.r - from.r) * ratio,
-    from.g + (to.g - from.g) * ratio,
-    from.b + (to.b - from.b) * ratio
-  )
+function channels(hex: string): [number, number, number] {
+  return [
+    parseInt(hex.slice(1, 3), 16) / 255,
+    parseInt(hex.slice(3, 5), 16) / 255,
+    parseInt(hex.slice(5, 7), 16) / 255
+  ]
 }
 
 function spacedLabel(value: string) {
   return value.toUpperCase().split('').join(' ')
 }
 
-function fitFontSize(font: PDFFont, text: string, maxWidth: number, preferredSize: number, minimumSize: number) {
-  let size = preferredSize
-
-  while (size > minimumSize && font.widthOfTextAtSize(text, size) > maxWidth) {
-    size -= 1
-  }
-
-  return size
-}
-
 function drawCenteredText(
   page: PDFPage,
   text: string,
-  options: { y: number, font: PDFFont, size: number, color: ReturnType<typeof rgb>, opacity?: number }
+  options: { y: number, font: PDFFont, size: number, color: ReturnType<typeof rgb> }
 ) {
+  const size = Math.min(options.size, 552 / options.font.widthOfTextAtSize(text, 1))
   page.drawText(text, {
-    x: (pageWidth - options.font.widthOfTextAtSize(text, options.size)) / 2,
-    y: options.y,
-    font: options.font,
-    size: options.size,
-    color: options.color,
-    opacity: options.opacity ?? 1
+    ...options,
+    x: (pageWidth - options.font.widthOfTextAtSize(text, size)) / 2,
+    size
   })
 }
 
@@ -118,118 +59,88 @@ function roundedRectPath(width: number, height: number, radius: number) {
   return `M ${r} 0 H ${width - r} A ${r} ${r} 0 0 1 ${width} ${r} V ${height - r} A ${r} ${r} 0 0 1 ${width - r} ${height} H ${r} A ${r} ${r} 0 0 1 0 ${height - r} V ${r} A ${r} ${r} 0 0 1 ${r} 0 Z`
 }
 
-function drawPill(
-  page: PDFPage,
-  text: string,
-  options: {
-    centerX: number
-    centerY: number
-    font: PDFFont
-    size: number
-    color: ReturnType<typeof rgb>
-    borderColor: ReturnType<typeof rgb>
-    borderOpacity: number
-    fillColor?: ReturnType<typeof rgb>
-    fillOpacity?: number
-    paddingX: number
-    paddingY: number
+// Native PDF gradients keep the engraved lines sharp at print resolution.
+function drawFoil(page: PDFPage, type: EventCertificateEventType) {
+  const { base, light, flare } = certificateFinishes[type]
+  const { context } = page.doc
+  const shadings = context.obj({})
+  page.node.normalizedEntries().Resources.set(PDFName.of('Shading'), shadings)
+
+  function gradient(name: string, coords: number[], colors: string[], blend: 'Normal' | 'Screen' | 'Multiply', opacity: number) {
+    const stops = colors.map(channels)
+    const segments = stops.slice(1).map((color, i) => ({
+      FunctionType: 2, Domain: [0, 1], C0: stops[i], C1: color, N: 1
+    }))
+    const key = PDFName.of(name)
+    shadings.set(key, context.obj({
+      ShadingType: coords.length === 4 ? 2 : 3,
+      ColorSpace: 'DeviceRGB',
+      Coords: coords,
+      Extend: [true, true],
+      Function: {
+        FunctionType: 3, Domain: [0, 1], Functions: segments,
+        Bounds: segments.slice(1).map((_, i) => (i + 1) / segments.length),
+        Encode: segments.flatMap(() => [0, 1])
+      }
+    }))
+    const state = page.node.newExtGState(name, context.obj({ BM: blend, ca: opacity }))
+    page.pushOperators(pushGraphicsState(), setGraphicsState(state), PDFOperator.of(PDFOperatorNames.ShadingFill, [key]), popGraphicsState())
   }
-) {
-  const textWidth = options.font.widthOfTextAtSize(text, options.size)
-  const width = textWidth + options.paddingX * 2
-  const height = options.size + options.paddingY * 2
 
-  page.drawSvgPath(roundedRectPath(width, height, height / 2), {
-    x: options.centerX - width / 2,
-    y: options.centerY + height / 2,
-    borderColor: options.borderColor,
-    borderOpacity: options.borderOpacity,
-    borderWidth: 1.2,
-    ...(options.fillColor
-      ? { color: options.fillColor, opacity: options.fillOpacity ?? 1 }
-      : {})
-  })
-
-  page.drawText(text, {
-    x: options.centerX - textWidth / 2,
-    y: options.centerY - options.size * 0.36,
-    font: options.font,
-    size: options.size,
-    color: options.color
-  })
-}
-
-function drawGradientBackground(page: PDFPage, palette: CertificatePdfPalette) {
-  const stripCount = 120
-  const stripWidth = pageWidth / stripCount
-
-  for (let index = 0; index < stripCount; index += 1) {
-    const ratio = index / (stripCount - 1)
-    const color = ratio < 0.5
-      ? lerpColor(palette.gradientFrom, palette.gradientVia, ratio * 2)
-      : lerpColor(palette.gradientVia, palette.gradientTo, (ratio - 0.5) * 2)
-
-    page.drawRectangle({
-      x: index * stripWidth,
-      y: 0,
-      width: stripWidth + 0.75,
-      height: pageHeight,
-      color
+  gradient('Ink', [0, pageHeight, pageWidth, 370], base, 'Normal', 1)
+  gradient('Silk', [0, 480, pageWidth, 110], [
+    flare, '#000000', light, '#000000', '#9d9db3', '#000000', flare, '#000000', light
+  ], 'Screen', 0.25)
+  const engraving = certificateEngraving(type)
+  const sx = pageWidth / 1200
+  const sy = pageHeight / 630
+  for (const side of [1, -1]) {
+    const x = side === 1 ? 92 * sx : pageWidth - 92 * sx
+    const y = pageHeight - 254 * sy
+    gradient(`Light${side}`, [x, y, 0, x, y, 150], ['#ffffff', light, '#000000'], 'Screen', 0.54)
+    page.pushOperators(pushGraphicsState(), translate(side === 1 ? 0 : pageWidth, pageHeight), scale(side * sx, sy))
+    for (const { path, width, opacity } of engraving) {
+      page.drawSvgPath(path, { borderWidth: width, borderColor: whiteText, borderOpacity: opacity * 0.8 })
+    }
+    page.pushOperators(popGraphicsState())
+  }
+  gradient('Shade', [0, pageHeight, 0, 0], ['#c5bfdb', '#ffffff', '#ffffff', '#aca7c8', '#382858'], 'Multiply', 1)
+  for (const [inset, width, opacity] of [[16, 1, 0.8], [20, 0.5, 0.4]] as const) {
+    page.drawSvgPath(roundedRectPath(pageWidth - inset * 2, pageHeight - inset * 2, 30 - inset), {
+      x: inset, y: pageHeight - inset, borderColor: whiteText, borderOpacity: opacity, borderWidth: width
     })
   }
-
-  page.drawSvgPath(`M 0 0 L 90 0 L 320 ${pageHeight} L 200 ${pageHeight} Z`, {
-    x: 250,
-    y: pageHeight,
-    color: rgb(1, 1, 1),
-    opacity: 0.05
-  })
-
-  page.drawRectangle({
-    x: 0,
-    y: 0,
-    width: pageWidth,
-    height: pageHeight,
-    color: rgb(0.02, 0.01, 0.09),
-    opacity: 0.22
-  })
-}
-
-function drawDotField(
-  page: PDFPage,
-  palette: CertificatePdfPalette,
-  options: { x: number, y: number, columns: number, rows: number, spacing: number }
-) {
-  for (let row = 0; row < options.rows; row += 1) {
-    for (let column = 0; column < options.columns; column += 1) {
-      page.drawCircle({
-        x: options.x + column * options.spacing,
-        y: options.y - row * options.spacing,
-        size: 1.4,
-        color: palette.dot,
-        opacity: 0.32
-      })
-    }
+  for (const [x, y, size] of certificateGlints) {
+    page.drawSvgPath(glintPath, { x: x * sx, y: pageHeight - y * sy, scale: size * sx, color: whiteText })
   }
 }
 
-function drawRings(page: PDFPage) {
-  page.drawCircle({
-    x: pageWidth / 2,
-    y: 340,
-    size: 150,
-    borderColor: rgb(1, 1, 1),
-    borderOpacity: 0.07,
-    borderWidth: 1
+function drawAward(page: PDFPage, font: PDFFont, placement: number | null, y: number) {
+  const tier = placement && resolveEventCertificatePlacementTier(placement)
+  const center = pageWidth / 2
+  if (!tier) {
+    page.drawSvgPath(glintPath, { x: center, y, scale: 12, color: whiteText })
+    for (const side of [-1, 1]) {
+      page.drawLine({
+        start: { x: center + side * 16, y }, end: { x: center + side * 62, y },
+        thickness: 0.7, color: whiteText, opacity: 0.7
+      })
+    }
+    return whiteText
+  }
+
+  const metal = certificateMetals[tier]
+  const edge = rgb(...channels(metal.edge))
+  const ink = rgb(...channels(metal.ink))
+  const label = spacedLabel(formatEventCertificatePlacement(placement))
+  const width = font.widthOfTextAtSize(label, 11) + 52
+  const left = center - width / 2
+  page.drawSvgPath(roundedRectPath(width, 28, 14), {
+    x: left, y: y + 14, color: rgb(...channels(metal.metal)), borderColor: edge, borderWidth: 1.2
   })
-  page.drawCircle({
-    x: pageWidth / 2,
-    y: 340,
-    size: 210,
-    borderColor: rgb(1, 1, 1),
-    borderOpacity: 0.05,
-    borderWidth: 1
-  })
+  page.drawSvgPath(trophyPath, { x: left + 14, y: y + 7, scale: 0.58, color: ink })
+  page.drawText(label, { x: left + 36, y: y - 4, color: ink, size: 11, font })
+  return edge
 }
 
 function drawVerificationQrCode(page: PDFPage, verifyUrl: string, options: { x: number, y: number, size: number }) {
@@ -267,7 +178,7 @@ function drawVerificationQrCode(page: PDFPage, verifyUrl: string, options: { x: 
 function drawFooterCells(
   page: PDFPage,
   certificate: EventCertificate,
-  fonts: { regular: PDFFont, semiBold: PDFFont },
+  font: PDFFont,
   availableWidth: number
 ) {
   const locationLine = [certificate.city, certificate.country].filter(part => part.trim().length > 0).join(', ')
@@ -279,14 +190,15 @@ function drawFooterCells(
     { label: 'CERTIFICATE ID', value: certificate.certificateId }
   ]
 
-  const labelSize = 8
-  const valueSize = 11
+  const labelSize = 7.5
+  const valueSize = 10.5
   const widths = cells.map(cell => Math.max(
-    fonts.semiBold.widthOfTextAtSize(spacedLabel(cell.label), labelSize),
-    fonts.semiBold.widthOfTextAtSize(cell.value, valueSize)
+    font.widthOfTextAtSize(spacedLabel(cell.label), labelSize),
+    font.widthOfTextAtSize(cell.value, valueSize)
   ))
   const totalWidth = widths.reduce((sum, width) => sum + width, 0)
-  const gap = Math.max(18, (availableWidth - totalWidth) / (cells.length - 1))
+  const gap = Math.max(14, (availableWidth - totalWidth) / (cells.length - 1))
+  const fit = Math.min(1, (availableWidth - gap * (cells.length - 1)) / totalWidth)
 
   let cursor = pageMargin
 
@@ -294,20 +206,20 @@ function drawFooterCells(
     page.drawText(spacedLabel(cell.label), {
       x: cursor,
       y: 112,
-      font: fonts.semiBold,
-      size: labelSize,
+      font,
+      size: labelSize * fit,
       color: mutedText,
       opacity: 0.75
     })
     page.drawText(cell.value, {
       x: cursor,
       y: 95,
-      font: fonts.semiBold,
-      size: valueSize,
+      font,
+      size: valueSize * fit,
       color: whiteText
     })
 
-    cursor += widths[index] ?? 0
+    cursor += (widths[index] ?? 0) * fit
 
     if (index < cells.length - 1) {
       page.drawLine({
@@ -323,7 +235,6 @@ function drawFooterCells(
 }
 
 export async function renderEventCertificatePdf(certificate: EventCertificate, verifyUrl: string) {
-  const palette = certificatePdfPalettes[certificate.eventType]
   const [fonts, badgeBytes] = await Promise.all([loadCertificateFonts(), loadCertificateBadge()])
 
   const document = await PDFDocument.create()
@@ -334,132 +245,42 @@ export async function renderEventCertificatePdf(certificate: EventCertificate, v
 
   const regular = await document.embedFont(fonts.regular, { subset: true })
   const semiBold = await document.embedFont(fonts.semiBold, { subset: true })
-  const badge: PDFImage = await document.embedPng(badgeBytes)
+  const badge = await document.embedPng(badgeBytes)
   const page = document.addPage([pageWidth, pageHeight])
 
-  drawGradientBackground(page, palette)
-  drawDotField(page, palette, { x: 64, y: pageHeight - 64, columns: 14, rows: 9, spacing: 13 })
-  drawDotField(page, palette, { x: pageWidth - 64 - 13 * 13, y: 64 + 8 * 13, columns: 14, rows: 9, spacing: 13 })
-  drawRings(page)
-
-  page.drawSvgPath(roundedRectPath(pageWidth - 40, pageHeight - 40, 18), {
-    x: 20,
-    y: pageHeight - 20,
-    borderColor: palette.accentSoft,
-    borderOpacity: 0.55,
-    borderWidth: 1.4
-  })
-
-  const wordmarkLabel = spacedLabel('Codex Events')
-  page.drawText(wordmarkLabel, {
-    x: pageMargin,
-    y: pageHeight - 92,
-    font: semiBold,
-    size: 17,
-    color: whiteText
-  })
-
-  const typePillLabel = spacedLabel(eventCertificateTypeLabels[certificate.eventType])
-  const typePillWidth = semiBold.widthOfTextAtSize(typePillLabel, 10) + 36
-  drawPill(page, typePillLabel, {
-    centerX: pageWidth - pageMargin - typePillWidth / 2,
-    centerY: pageHeight - 86,
-    font: semiBold,
-    size: 10,
-    color: palette.accent,
-    borderColor: palette.accentSoft,
-    borderOpacity: 0.65,
-    paddingX: 18,
-    paddingY: 7
-  })
-
-  const badgeSize = 96
-  page.drawImage(badge, {
-    x: pageMargin + (semiBold.widthOfTextAtSize(wordmarkLabel, 17) - badgeSize) / 2,
-    y: pageHeight - 198,
-    width: badgeSize,
-    height: badgeSize,
-    opacity: 0.95
-  })
-
-  const placementTier = certificate.placement ? resolveEventCertificatePlacementTier(certificate.placement) : null
-
-  if (certificate.placement && placementTier) {
-    drawPill(page, spacedLabel(formatEventCertificatePlacement(certificate.placement)), {
-      centerX: pageWidth / 2,
-      centerY: 446,
-      font: semiBold,
-      size: 10,
-      color: goldText,
-      borderColor: goldBorder,
-      borderOpacity: 0.8,
-      fillColor: goldFill,
-      fillOpacity: 0.55,
-      paddingX: 20,
-      paddingY: 7
-    })
-  }
-
-  drawCenteredText(page, spacedLabel('Certificate of Participation'), {
-    y: 408,
-    font: semiBold,
-    size: 12,
-    color: mutedText,
-    opacity: 0.9
-  })
-
-  const nameMaxWidth = pageWidth - pageMargin * 2 - (badgeSize + 36) * 2
-  const nameSize = fitFontSize(semiBold, certificate.participantName.toUpperCase(), nameMaxWidth, 40, 18)
-  drawCenteredText(page, certificate.participantName.toUpperCase(), {
-    y: 352,
-    font: semiBold,
-    size: nameSize,
-    color: whiteText
-  })
-
-  drawCenteredText(page, 'has participated in', {
-    y: 322,
-    font: regular,
-    size: 12,
-    color: mutedText,
-    opacity: 0.85
-  })
-
-  const eventLabel = spacedLabel(certificate.eventName)
-  const eventLabelSize = fitFontSize(semiBold, eventLabel, pageWidth - pageMargin * 2 - 200, 13, 8)
-  drawPill(page, eventLabel, {
-    centerX: pageWidth / 2,
-    centerY: 284,
-    font: semiBold,
-    size: eventLabelSize,
-    color: whiteText,
-    borderColor: rgb(1, 1, 1),
-    borderOpacity: 0.55,
-    paddingX: 26,
-    paddingY: 10
-  })
-
-  if (certificate.placement) {
-    drawCenteredText(page, [formatEventCertificatePlacement(certificate.placement), ...certificate.prizes].join(' · '), {
-      y: 236,
-      font: semiBold,
-      size: 13,
-      color: goldText
-    })
-  }
+  drawFoil(page, certificate.eventType)
+  page.drawText(spacedLabel('Codex'), { x: pageMargin, y: 539, font: semiBold, size: 15, color: whiteText })
+  page.drawText(spacedLabel('Events'), { x: pageMargin, y: 517, font: semiBold, size: 15, color: whiteText })
+  page.drawImage(badge, { x: pageWidth - 110, y: 490, width: 78, height: 78 })
 
   const teamLine = [
     certificate.projectName,
     certificate.teamName ? `Team ${certificate.teamName}` : ''
-  ].filter(part => part).join(' · ')
+  ].filter(Boolean).join(' · ')
+  const offset = certificate.placement || teamLine ? 0 : 32
+  const awardColor = drawAward(page, semiBold, certificate.placement, 482 - offset)
+  drawCenteredText(page, spacedLabel('Certificate of Participation'), {
+    y: 437 - offset, font: semiBold, size: 12, color: mutedText
+  })
+  drawCenteredText(page, certificate.participantName.toUpperCase(), {
+    y: 365 - offset, font: semiBold, size: 56, color: whiteText
+  })
+  drawCenteredText(page, 'has participated in', {
+    y: 331 - offset, font: regular, size: 13, color: mutedText
+  })
+  drawCenteredText(page, certificate.eventName, {
+    y: 294 - offset, font: semiBold, size: 23, color: whiteText
+  })
+
+  if (certificate.placement) {
+    drawCenteredText(page, [formatEventCertificatePlacement(certificate.placement), ...certificate.prizes].join(' · '), {
+      y: 242, font: semiBold, size: 14, color: awardColor
+    })
+  }
 
   if (teamLine) {
     drawCenteredText(page, teamLine, {
-      y: certificate.placement ? 214 : 236,
-      font: regular,
-      size: 11,
-      color: mutedText,
-      opacity: 0.85
+      y: certificate.placement ? 219 : 242, font: regular, size: 12, color: mutedText
     })
   }
 
@@ -471,19 +292,23 @@ export async function renderEventCertificatePdf(certificate: EventCertificate, v
     opacity: 0.18
   })
 
-  const qrSize = 74
-  drawFooterCells(page, certificate, { regular, semiBold }, pageWidth - pageMargin * 2 - qrSize - 28)
+  const qrSize = 88
+  const footerWidth = pageWidth - pageMargin * 2 - qrSize - 24
+  drawFooterCells(page, certificate, semiBold, footerWidth)
   drawVerificationQrCode(page, verifyUrl, {
     x: pageWidth - pageMargin - qrSize,
-    y: 58,
+    y: 42,
     size: qrSize
   })
 
   page.drawText(`Verify at ${verifyUrl}`, {
     x: pageMargin,
-    y: 56,
+    y: 66,
     font: regular,
-    size: 9.5,
+    size: 9,
+    maxWidth: footerWidth,
+    wordBreaks: [''],
+    lineHeight: 11,
     color: mutedText,
     opacity: 0.8
   })

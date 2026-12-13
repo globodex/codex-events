@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
+import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import certificateGetHandler from '../../../../server/api/public/events/[slug]/participants/[userId]/certificate.get'
@@ -19,11 +20,16 @@ import {
   userApplications,
   users
 } from '../../../../server/database/schema'
+import { readImageSize } from '../../../../server/utils/image-signatures'
 import { createApiRouteTestHarness } from '../../../support/backend/api-route'
 
-vi.mock('#server/domains/events/certificate-image', () => ({
-  renderEventCertificatePng: vi.fn(async () => new Uint8Array([0x89, 0x50, 0x4E, 0x47]))
-}))
+vi.mock('#server/domains/events/certificate-wasm.mjs', () => {
+  const load = (path: string) => new WebAssembly.Module(readFileSync(new URL(import.meta.resolve(path))))
+  return {
+    resvgWasmModule: load('@resvg/resvg-wasm/index_bg.wasm'),
+    layoutWasmModule: load('satori/layout.wasm')
+  }
+})
 
 vi.stubGlobal('useStorage', () => ({
   getItemRaw: async (key: string) => readFileSync(resolve(process.cwd(), 'server/assets', key))
@@ -404,11 +410,16 @@ describe('public certificate routes', () => {
     expect(response.headers.get('cache-control')).toBe('private, no-store')
     expect(response.headers.get('cloudflare-cdn-cache-control')).toBeNull()
     expect(response.headers.get('content-disposition')).toBeNull()
+    const image = Buffer.from(await response.arrayBuffer())
+    expect(readImageSize(image)).toEqual({ width: 1200, height: 630 })
 
+    // Only the printed name changes. The same initials keep the ID and verification code identical.
+    await harness.database.update(users).set({ firstName: 'Marta' }).where(eq(users.id, 'participant_user'))
     const downloadResponse = await harness.request(`${certificatePath}.png?download=1`)
 
     expect(downloadResponse.status).toBe(200)
     expect(downloadResponse.headers.get('content-disposition')).toBe('attachment; filename="certificate-codex-build-vienna.png"')
+    expect(image.equals(new Uint8Array(await downloadResponse.arrayBuffer()))).toBe(false)
   })
 
   test('returns 404 for the certificate image of a participant who has not checked in', async () => {
