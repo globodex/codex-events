@@ -5,11 +5,12 @@ import { z } from 'zod'
 
 import type { AppDatabase } from '#server/database/client'
 import { writeAuditLog } from '#server/database/audit-log'
-import { events, prizeEligibilitySnapshots, userApplications, users } from '#server/database/schema'
+import { eventRoleAssignments, events, prizeEligibilitySnapshots, userApplications, users } from '#server/database/schema'
 import { getFinalDeliberationView } from '#server/domains/outcomes'
 import {
   sendEventOutcomeEmail,
   type EventOutcomeEmailDeliveryResult,
+  type EventCertificateEmailInput,
   type EventOutcomeEmailInput
 } from './emails'
 import { isRetryableOutboundEmailProviderError } from '#server/utils/outbound-email'
@@ -55,6 +56,11 @@ export const eventOutcomeEmailQueueMessageSchema = z.discriminatedUnion('notific
     finalRank: z.coerce.number().int().positive(),
     rankedTeamCount: z.coerce.number().int().positive(),
     prizeNames: z.array(z.string().trim().min(1)).min(1)
+  }),
+  baseEventOutcomeEmailQueueMessageSchema.extend({
+    notificationType: z.literal('staff_certificate'),
+    assignmentId: z.string().trim().min(1),
+    certificateUrl: z.string().trim().url()
   }),
   baseEventOutcomeEmailQueueMessageSchema.extend({
     notificationType: z.literal('certificate'),
@@ -324,76 +330,74 @@ function shouldRetryDeliveryFailure(delivery: EventOutcomeEmailDeliveryResult) {
   return isRetryableOutboundEmailProviderError(delivery.providerError)
 }
 
-async function clearCertificateEmailReservation(database: AppDatabase, applicationId: string) {
-  await database
-    .update(userApplications)
-    .set({
-      certificateEmailQueuedAt: null,
-      certificateEmailQueuedByUserId: null,
-      updatedAt: new Date().toISOString()
-    })
-    .where(and(
-      eq(userApplications.id, applicationId),
-      isNull(userApplications.certificateEmailSentAt)
-    ))
-}
+type CertificateMessage = Extract<EventOutcomeEmailQueueMessage, { certificateUrl: string }>
 
-async function markCertificateEmailSent(database: AppDatabase, applicationId: string) {
-  await database
-    .update(userApplications)
-    .set({
-      certificateEmailSentAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    })
-    .where(and(
-      eq(userApplications.id, applicationId),
-      isNull(userApplications.certificateEmailSentAt)
+export async function settleCertificateEmail(database: AppDatabase, message: EventCertificateEmailInput, sent: boolean) {
+  const now = new Date().toISOString()
+  const changes = sent
+    ? { certificateEmailSentAt: now }
+    : { certificateEmailQueuedAt: null, certificateEmailQueuedByUserId: null }
+
+  if (message.notificationType === 'staff_certificate') {
+    await database.update(eventRoleAssignments).set(changes).where(and(
+      eq(eventRoleAssignments.id, message.assignmentId),
+      eq(eventRoleAssignments.eventId, message.eventId),
+      eq(eventRoleAssignments.userId, message.recipientUserId),
+      isNull(eventRoleAssignments.certificateEmailSentAt)
     ))
+    return
+  }
+
+  await database.update(userApplications).set({ ...changes, updatedAt: now }).where(and(
+    eq(userApplications.id, message.applicationId),
+    eq(userApplications.eventId, message.eventId),
+    eq(userApplications.userId, message.recipientUserId),
+    isNull(userApplications.certificateEmailSentAt)
+  ))
 }
 
 async function resolveCertificateEmailDeliveryState(
   database: AppDatabase,
-  message: Extract<EventOutcomeEmailQueueMessage, { notificationType: 'certificate' }>
+  message: CertificateMessage,
+  completed: boolean
 ) {
-  const application = await database.query.userApplications.findFirst({
-    where: and(
-      eq(userApplications.id, message.applicationId),
-      eq(userApplications.eventId, message.eventId),
-      eq(userApplications.userId, message.recipientUserId)
-    )
-  })
+  const source = message.notificationType === 'staff_certificate'
+    ? await database.query.eventRoleAssignments.findFirst({
+        where: and(
+          eq(eventRoleAssignments.id, message.assignmentId),
+          eq(eventRoleAssignments.eventId, message.eventId),
+          eq(eventRoleAssignments.userId, message.recipientUserId)
+        )
+      })
+    : await database.query.userApplications.findFirst({
+        where: and(
+          eq(userApplications.id, message.applicationId),
+          eq(userApplications.eventId, message.eventId),
+          eq(userApplications.userId, message.recipientUserId)
+        )
+      })
+  if (!source) return message.notificationType === 'staff_certificate' ? 'assignment_missing' : 'application_missing'
+  if (source.certificateEmailSentAt) return 'already_sent'
+  if (!source.certificateEmailQueuedAt) return 'not_queued'
 
-  if (!application) {
-    return 'application_missing' as const
+  const [recipient] = await database
+    .select({ email: users.email, staffId: eventRoleAssignments.id })
+    .from(users)
+    .leftJoin(eventRoleAssignments, and(
+      eq(eventRoleAssignments.userId, users.id),
+      eq(eventRoleAssignments.eventId, message.eventId),
+      eq(eventRoleAssignments.isStaff, true)
+    ))
+    .where(and(eq(users.id, message.recipientUserId), isNull(users.deletedAt)))
+
+  const eligible = 'isStaff' in source
+    ? completed && recipient?.staffId === source.id
+    : !recipient?.staffId && source.status === 'approved' && isApplicationEffectivelyCheckedIn(source)
+  if (!eligible || recipient?.email?.trim() !== message.recipientEmail || source.certificateHiddenAt || source.certificateRevokedAt) {
+    await settleCertificateEmail(database, message, false)
+    return 'certificate_unavailable'
   }
-
-  if (application.certificateEmailSentAt) {
-    return 'already_sent' as const
-  }
-
-  if (!application.certificateEmailQueuedAt) {
-    return 'not_queued' as const
-  }
-
-  const participant = await database.query.users.findFirst({
-    where: and(
-      eq(users.id, message.recipientUserId),
-      isNull(users.deletedAt)
-    )
-  })
-
-  if (
-    !participant
-    || application.status !== 'approved'
-    || !isApplicationEffectivelyCheckedIn(application)
-    || application.certificateHiddenAt
-    || application.certificateRevokedAt
-  ) {
-    await clearCertificateEmailReservation(database, message.applicationId)
-    return 'certificate_unavailable' as const
-  }
-
-  return 'ready' as const
+  return 'ready'
 }
 
 export async function processEventOutcomeEmailQueueMessage(
@@ -422,7 +426,8 @@ export async function processEventOutcomeEmailQueueMessage(
   const sendOutcomeEmail = options?.sendOutcomeEmail ?? sendEventOutcomeEmail
   const event = await options.database.query.events.findFirst({
     columns: {
-      hiddenAt: true
+      hiddenAt: true,
+      state: true
     },
     where: eq(events.id, parsedMessage.data.eventId)
   })
@@ -438,7 +443,9 @@ export async function processEventOutcomeEmailQueueMessage(
     }
   }
 
+  const certificate = 'certificateUrl' in parsedMessage.data ? parsedMessage.data : null
   if (event.hiddenAt) {
+    if (certificate) await settleCertificateEmail(options.database, certificate, false)
     message.ack()
 
     return {
@@ -449,8 +456,8 @@ export async function processEventOutcomeEmailQueueMessage(
     }
   }
 
-  if (parsedMessage.data.notificationType === 'certificate') {
-    const certificateState = await resolveCertificateEmailDeliveryState(options.database, parsedMessage.data)
+  if (certificate) {
+    const certificateState = await resolveCertificateEmailDeliveryState(options.database, certificate, event.state === 'completed')
 
     if (certificateState !== 'ready') {
       message.ack()
@@ -474,13 +481,7 @@ export async function processEventOutcomeEmailQueueMessage(
   )
 
   if (delivery.status === 'sent' || delivery.status === 'skipped') {
-    if (parsedMessage.data.notificationType === 'certificate') {
-      if (delivery.status === 'sent') {
-        await markCertificateEmailSent(options.database, parsedMessage.data.applicationId)
-      } else {
-        await clearCertificateEmailReservation(options.database, parsedMessage.data.applicationId)
-      }
-    }
+    if (certificate) await settleCertificateEmail(options.database, certificate, delivery.status === 'sent')
 
     message.ack()
 
@@ -507,9 +508,7 @@ export async function processEventOutcomeEmailQueueMessage(
 
   message.ack()
 
-  if (parsedMessage.data.notificationType === 'certificate') {
-    await clearCertificateEmailReservation(options.database, parsedMessage.data.applicationId)
-  }
+  if (certificate) await settleCertificateEmail(options.database, certificate, false)
 
   return {
     messageId: message.id,

@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { usePreferredReducedMotion } from '@vueuse/core'
 
-import { certificateFoilDataUrl, certificateMetals } from '#shared/domains/events/certificate-design'
+import { certificateBadge, certificateFoilDataUrl } from '#shared/domains/events/certificate-design'
 import type { EventCertificate } from '#shared/domains/events/certificates'
 import {
-  eventCertificateTypeLabels,
-  formatEventCertificatePlacement,
-  resolveEventCertificatePlacementTier
+  certificateHeading,
+  certificateRoleDetails,
+  eventCertificateTypeLabels
 } from '#shared/domains/events/certificates'
 
 import platformMarkWhite from '~/assets/images/platform-mark-white.png'
@@ -146,16 +146,12 @@ const celebrationSparks = computed(() => celebrationSparkSeeds.map(seed => ({
 
 const typeLabel = computed(() => eventCertificateTypeLabels[props.certificate.eventType])
 
-const placementTier = computed(() => props.certificate.placement
-  ? resolveEventCertificatePlacementTier(props.certificate.placement)
-  : null)
-const placementLabel = computed(() => props.certificate.placement
-  ? formatEventCertificatePlacement(props.certificate.placement).toUpperCase()
-  : '')
-
-const placementStyle = computed(() => {
-  if (!placementTier.value || !isHolo.value) return
-  const { ink, edge, metal } = certificateMetals[placementTier.value]
+const badge = computed(() => certificateBadge(props.certificate))
+const participantTrack = computed(() => props.certificate.role === 'participant' ? props.certificate.trackName : null)
+const certificateTitle = computed(() => certificateRoleDetails[props.certificate.role].title)
+const badgeStyle = computed(() => {
+  if (!badge.value || (!isHolo.value && props.certificate.role === 'participant')) return
+  const { ink, edge, metal } = badge.value
   return { 'color': ink, '--edge': edge, '--metal': metal }
 })
 
@@ -184,7 +180,7 @@ const participantNameSize = computed(() => {
         :class="{ 'certificate-card--celebrating': isCelebrating }"
         :style="cardStyle"
         role="img"
-        :aria-label="`${certificate.participantName} — Certificate of Participation, ${certificate.eventName}`"
+        :aria-label="`${certificate.participantName} — ${certificateTitle}, ${certificate.eventName}`"
       >
         <template v-if="isHolo">
           <img
@@ -312,24 +308,27 @@ const participantNameSize = computed(() => {
 
           <div class="certificate-card__body flex flex-1 flex-col items-center justify-center text-center">
             <p
-              v-if="placementTier"
+              v-if="badge"
               class="certificate-card__placement mb-[max(5px,1.3cqw)]"
-              :class="`certificate-card__placement--${placementTier}`"
-              :style="placementStyle"
-              data-testid="certificate-card-placement"
+              :class="`certificate-card__placement--${badge.kind}`"
+              :style="badgeStyle"
+              :data-testid="certificate.role === 'participant' ? 'certificate-card-placement' : 'certificate-card-role'"
             >
-              <AppIcon
-                name="i-lucide-trophy"
+              <svg
                 class="size-[max(9px,1.5cqw)]"
-              />
-              {{ placementLabel }}
+                viewBox="0 0 24 24"
+                fill="currentColor"
+              >
+                <path :d="badge.path" />
+              </svg>
+              {{ badge.label.toUpperCase() }}
             </p>
             <div
               v-else-if="isHolo"
               class="certificate-card__ornament"
             />
             <p class="text-[max(8px,1.4cqw)] font-semibold tracking-[var(--certificate-title-tracking)] text-[var(--certificate-ink)]">
-              CERTIFICATE OF PARTICIPATION
+              {{ certificateHeading(certificate.role).toUpperCase() }}
             </p>
             <p
               class="certificate-card__name mt-[max(6px,1.2cqw)] max-w-[68cqw] font-bold uppercase leading-[1.12] tracking-[0.015em]"
@@ -340,11 +339,18 @@ const participantNameSize = computed(() => {
             <p class="certificate-card__event">
               {{ certificate.eventName }}
             </p>
+            <p
+              v-if="certificate.role === 'mentor'"
+              class="mt-[max(3px,0.65cqw)] max-w-[65cqw] text-[max(10px,1.8cqw)] font-semibold leading-tight text-balance wrap-anywhere"
+              :style="{ color: isHolo ? badge?.edge : 'var(--certificate-normal-accent-deep)' }"
+            >
+              {{ certificate.trackName }}
+            </p>
           </div>
 
           <div
             class="certificate-card__footer"
-            :class="{ 'certificate-card__footer--track': certificate.trackName }"
+            :class="{ 'certificate-card__footer--track': participantTrack }"
           >
             <div class="flex items-center gap-[max(7px,1.1cqw)]">
               <span class="certificate-card__icon-tile">
@@ -373,7 +379,7 @@ const participantNameSize = computed(() => {
               </span>
             </div>
 
-            <template v-if="certificate.trackName">
+            <template v-if="participantTrack">
               <div class="certificate-card__divider" />
               <div class="flex min-w-0 items-center gap-[max(7px,1.1cqw)]">
                 <span class="certificate-card__icon-tile">
@@ -384,7 +390,7 @@ const participantNameSize = computed(() => {
                 </span>
                 <span class="flex min-w-0 flex-col gap-[max(2px,0.4cqw)]">
                   <span class="text-[max(7px,1cqw)] font-semibold tracking-[0.28em] text-[var(--certificate-ink-soft)]">TRACK</span>
-                  <span class="line-clamp-2 whitespace-normal text-[max(9px,1.5cqw)] font-semibold leading-tight wrap-anywhere text-[var(--certificate-ink-strong)]">{{ certificate.trackName }}</span>
+                  <span class="line-clamp-2 whitespace-normal text-[max(9px,1.5cqw)] font-semibold leading-tight wrap-anywhere text-[var(--certificate-ink-strong)]">{{ participantTrack }}</span>
                 </span>
               </div>
             </template>

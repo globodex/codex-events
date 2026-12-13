@@ -1,6 +1,7 @@
-import type { EventCertificateEventType, EventCertificatePlacementTier } from './certificates'
+import type { EventCertificate, EventCertificateEventType, EventCertificatePlacementTier } from './certificates'
+import { certificateRoleDetails, formatEventCertificatePlacement, resolveEventCertificatePlacementTier } from './certificates'
 
-export const certificateMetals = {
+const certificateMetals = {
   gold: { ink: '#512900', edge: '#fff5c3', metal: '#ffc348' },
   silver: { ink: '#1e2c47', edge: '#f5ffff', metal: '#adbfdf' },
   bronze: { ink: '#551c0a', edge: '#ffe6d2', metal: '#f5965f' }
@@ -52,7 +53,28 @@ export const certificateGlints = [
   [1108, 254, 14], [1051, 347, 6], [959, 130, 7], [915, 106, 4], [945, 395, 11], [997, 420, 4]
 ] as const
 
-export const trophyPath = 'M5 2 H19 V4 H23 V6 C23 11 20 13 17 13 C16 15 15 16 13 16 V19 H17 V22 H7 V19 H11 V16 C9 16 8 15 7 13 C4 13 1 11 1 6 V4 H5 Z M5 6 H3 Q3 10 6 11 Z M19 6 L18 11 Q21 10 21 6 Z'
+const trophyPath = 'M5 2 H19 V4 H23 V6 C23 11 20 13 17 13 C16 15 15 16 13 16 V19 H17 V22 H7 V19 H11 V16 C9 16 8 15 7 13 C4 13 1 11 1 6 V4 H5 Z M5 6 H3 Q3 10 6 11 Z M19 6 L18 11 Q21 10 21 6 Z'
+
+const staffBadges = {
+  staff: {
+    ink: '#073857', edge: '#f4ffff', metal: '#67e5fe',
+    path: 'M12 1 L22 5 V11 Q22 18 12 23 Q2 18 2 11 V5 Z M12 5 L10 10 L5 11 L10 13 L12 18 L14 13 L19 11 L14 10 Z'
+  },
+  mentor: {
+    ink: '#522456', edge: '#fff8e0', metal: '#ffacd9',
+    path: 'M12 0 L15 8 L23 12 L15 15 L12 24 L9 15 L1 12 L9 8 Z M3 1 L4 3 L6 4 L4 5 L3 7 L2 5 L0 4 L2 3 Z M20 15 L21 18 L24 19 L21 20 L20 23 L19 20 L16 19 L19 18 Z'
+  }
+}
+
+export function certificateBadge({ role, placement }: Pick<EventCertificate, 'role' | 'placement'>) {
+  if (role !== 'participant') {
+    return { ...staffBadges[role], kind: role, label: certificateRoleDetails[role].label }
+  }
+  const tier = placement && resolveEventCertificatePlacementTier(placement)
+  return tier
+    ? { ...certificateMetals[tier], kind: tier, label: formatEventCertificatePlacement(placement), path: trophyPath }
+    : null
+}
 
 export const glintPath = 'M0 -1 C0.08 -0.12 0.12 -0.08 1 0 C0.12 0.08 0.08 0.12 0 1 C-0.08 0.12 -0.12 0.08 -1 0 C-0.12 -0.08 -0.08 -0.12 0 -1Z'
 

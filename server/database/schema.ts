@@ -525,6 +525,17 @@ export const eventFeedback = sqliteTable(
   ]
 )
 
+function certificateColumns() {
+  return {
+    certificateHiddenAt: text('certificate_hidden_at'),
+    certificateRevokedAt: text('certificate_revoked_at'),
+    certificateRevokedByUserId: text('certificate_revoked_by_user_id').references(() => users.id),
+    certificateEmailQueuedAt: text('certificate_email_queued_at'),
+    certificateEmailQueuedByUserId: text('certificate_email_queued_by_user_id').references(() => users.id),
+    certificateEmailSentAt: text('certificate_email_sent_at')
+  }
+}
+
 export const eventRoleAssignments = sqliteTable(
   'event_role_assignments',
   {
@@ -543,6 +554,7 @@ export const eventRoleAssignments = sqliteTable(
     // member supports. The challenges are stored as JSON, so no foreign key guards this id. The
     // server resolves it against the challenge list when it reads (`findStaffChallenge`).
     staffChallengeId: text('staff_challenge_id'),
+    ...certificateColumns(),
     createdAt: createdAtColumn()
   },
   table => [
@@ -727,12 +739,7 @@ export const userApplications = sqliteTable(
     checkInOverrideStatus: text('check_in_override_status', { enum: applicationCheckInOverrideStatuses }),
     checkInOverrideAt: text('check_in_override_at'),
     checkInOverrideByUserId: text('check_in_override_by_user_id').references(() => users.id),
-    certificateHiddenAt: text('certificate_hidden_at'),
-    certificateRevokedAt: text('certificate_revoked_at'),
-    certificateRevokedByUserId: text('certificate_revoked_by_user_id').references(() => users.id),
-    certificateEmailQueuedAt: text('certificate_email_queued_at'),
-    certificateEmailQueuedByUserId: text('certificate_email_queued_by_user_id').references(() => users.id),
-    certificateEmailSentAt: text('certificate_email_sent_at'),
+    ...certificateColumns(),
     selectedTrackId: text('selected_track_id').references(() => eventTracks.id, { onDelete: 'set null' }),
     reviewedAt: text('reviewed_at'),
     reviewedByUserId: text('reviewed_by_user_id').references(() => users.id),

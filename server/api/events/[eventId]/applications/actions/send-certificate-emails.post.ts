@@ -1,14 +1,14 @@
 import type { H3Event } from 'h3'
 
 import { getRequestURL } from 'h3'
-import { and, asc, eq, getTableColumns, isNull } from 'drizzle-orm'
+import { and, asc, eq, exists, getTableColumns, isNull, notExists } from 'drizzle-orm'
 import { z } from 'zod'
 
 import { requirePlatformActor } from '#server/auth/actor'
 import { writeAuditLog } from '#server/database/audit-log'
-import { getDatabaseSession, type AppDatabase } from '#server/database/client'
 import {
   eventRoleAssignments,
+  events,
   userApplications,
   users
 } from '#server/database/schema'
@@ -23,7 +23,8 @@ import {
 } from '#server/domains/events'
 import {
   buildEventOutcomeEmailQueueMessage,
-  enqueueEventOutcomeEmailMessage
+  enqueueEventOutcomeEmailMessage,
+  settleCertificateEmail
 } from '#server/domains/outcomes/email-queue'
 import { defineApiHandler } from '#server/http/api-handler'
 import { apiData } from '#server/http/api-response'
@@ -32,14 +33,10 @@ import { buildEventCertificatePath } from '#shared/domains/events/certificates'
 
 const emailAddressSchema = z.string().trim().email()
 
-type UserApplicationRecord = typeof userApplications.$inferSelect
-type UserRecord = typeof users.$inferSelect
-
-interface CertificateEmailFailure {
-  applicationId: string
+type CertificateEmailFailure = {
   userId: string
   reason: string
-}
+} & ({ applicationId: string } | { assignmentId: string })
 
 function resolveCertificateUrl(h3Event: H3Event, eventSlug: string, userId: string) {
   const runtimeConfig = useRuntimeConfig(h3Event) as { auth0?: { appBaseUrl?: string } }
@@ -54,23 +51,6 @@ function resolveCertificateUrl(h3Event: H3Event, eventSlug: string, userId: stri
   }
 }
 
-async function clearCertificateEmailReservation(
-  database: AppDatabase,
-  applicationId: string
-) {
-  await database
-    .update(userApplications)
-    .set({
-      certificateEmailQueuedAt: null,
-      certificateEmailQueuedByUserId: null,
-      updatedAt: new Date().toISOString()
-    })
-    .where(and(
-      eq(userApplications.id, applicationId),
-      isNull(userApplications.certificateEmailSentAt)
-    ))
-}
-
 export default defineApiHandler(async (h3Event) => {
   const actor = await requirePlatformActor(h3Event)
   const { eventId } = parseValidatedParams(h3Event, routeIdParamsSchema)
@@ -78,34 +58,48 @@ export default defineApiHandler(async (h3Event) => {
 
   assertEventNotHidden(event)
 
-  const candidateRows = await database
-    .select({
-      application: getTableColumns(userApplications),
-      user: getTableColumns(users),
-      staffRoleId: eventRoleAssignments.id
-    })
-    .from(userApplications)
-    .innerJoin(users, eq(users.id, userApplications.userId))
-    .leftJoin(eventRoleAssignments, and(
+  // Reuse the eligibility conditions when reserving each email. Concurrent sends
+  // can only reserve an unclaimed certificate once.
+  const available = (table: typeof userApplications | typeof eventRoleAssignments) => and(
+    eq(table.eventId, eventId),
+    isNull(table.certificateHiddenAt),
+    isNull(table.certificateRevokedAt),
+    isNull(table.certificateEmailQueuedAt),
+    isNull(table.certificateEmailSentAt)
+  )
+  const participantEligible = and(
+    available(userApplications),
+    eq(userApplications.status, 'approved'),
+    effectivelyCheckedInCondition(),
+    notExists(database.select({ id: eventRoleAssignments.id }).from(eventRoleAssignments).where(and(
       eq(eventRoleAssignments.eventId, eventId),
       eq(eventRoleAssignments.userId, userApplications.userId),
       eq(eventRoleAssignments.isStaff, true)
-    ))
-    .where(and(
-      eq(userApplications.eventId, eventId),
-      eq(userApplications.status, 'approved'),
-      isNull(userApplications.certificateHiddenAt),
-      isNull(userApplications.certificateRevokedAt),
-      isNull(userApplications.certificateEmailQueuedAt),
-      isNull(userApplications.certificateEmailSentAt),
-      effectivelyCheckedInCondition(),
-      isNull(users.deletedAt),
-      isNull(eventRoleAssignments.id)
-    ))
+    )))
+  )
+  const staffEligible = and(available(eventRoleAssignments), eq(eventRoleAssignments.isStaff, true))
+  const participants = database
+    .select({ application: getTableColumns(userApplications), user: getTableColumns(users) })
+    .from(userApplications)
+    .innerJoin(users, eq(users.id, userApplications.userId))
+    .where(and(participantEligible, isNull(users.deletedAt)))
     .orderBy(asc(userApplications.createdAt))
+  const staff = event.state === 'completed'
+    ? database
+        .select({
+          assignmentId: eventRoleAssignments.id,
+          user: { id: users.id, email: users.email, displayName: users.displayName }
+        })
+        .from(eventRoleAssignments)
+        .innerJoin(users, eq(users.id, eventRoleAssignments.userId))
+        .where(and(staffEligible, isNull(users.deletedAt)))
+    : []
+  const [participantRows, staffRows] = await Promise.all([participants, staff])
+  const candidateRows = [...participantRows, ...staffRows]
 
   const failures: CertificateEmailFailure[] = []
   const applications: ReturnType<typeof serializeUserApplication>[] = []
+  let enqueuedCount = 0
   let skippedInvalidEmailCount = 0
   let skippedAlreadyQueuedCount = 0
 
@@ -118,87 +112,57 @@ export default defineApiHandler(async (h3Event) => {
     }
 
     const queuedAt = new Date().toISOString()
-    // This statement is plain SQL, so it spells out the check-in rule of
-    // `effectivelyCheckedInCondition` again. Change both together.
-    const reserveResult = await getDatabaseSession(h3Event).prepare(`
-      update user_applications
-      set certificate_email_queued_at = ?,
-          certificate_email_queued_by_user_id = ?,
-          updated_at = ?
-      where id = ?
-        and event_id = ?
-        and status = 'approved'
-        and certificate_email_queued_at is null
-        and certificate_email_sent_at is null
-        and certificate_hidden_at is null
-        and certificate_revoked_at is null
-        and (
-          check_in_override_status = 'joined'
-          or (check_in_override_status is null and checked_in_at is not null)
-        )
-        and exists (
-          select 1
-          from users
-          where users.id = user_applications.user_id
-            and users.deleted_at is null
-        )
-        and not exists (
-          select 1
-          from event_role_assignments
-          where event_role_assignments.event_id = ?
-            and event_role_assignments.user_id = user_applications.user_id
-            and event_role_assignments.is_staff = 1
-        )
-    `).bind(
-      queuedAt,
-      actor.platformUser.id,
-      queuedAt,
-      row.application.id,
-      eventId,
-      eventId
-    ).run()
+    const reservation = { certificateEmailQueuedAt: queuedAt, certificateEmailQueuedByUserId: actor.platformUser.id }
+    const activeAccount = exists(database.select({ id: users.id }).from(users).where(and(
+      eq(users.id, row.user.id), isNull(users.deletedAt), eq(users.email, row.user.email)
+    )))
+    const [reserved] = 'assignmentId' in row
+      ? await database.update(eventRoleAssignments)
+          .set(reservation)
+          .where(and(
+            eq(eventRoleAssignments.id, row.assignmentId), staffEligible, activeAccount,
+            exists(database.select({ id: events.id }).from(events).where(and(
+              eq(events.id, eventId), eq(events.state, 'completed'), isNull(events.hiddenAt)
+            )))
+          ))
+          .returning({ id: eventRoleAssignments.id })
+      : await database.update(userApplications)
+          .set({ ...reservation, updatedAt: queuedAt })
+          .where(and(eq(userApplications.id, row.application.id), participantEligible, activeAccount))
+          .returning({ id: userApplications.id })
 
-    if ((reserveResult.meta.changes ?? 0) === 0) {
+    if (!reserved) {
       skippedAlreadyQueuedCount += 1
       continue
     }
 
-    const enqueueResult = await enqueueEventOutcomeEmailMessage(
-      h3Event,
-      buildEventOutcomeEmailQueueMessage({
-        notificationType: 'certificate',
-        eventId,
-        eventName: event.name,
-        eventSlug: event.slug,
-        applicationId: row.application.id,
-        recipientUserId: row.application.userId,
-        recipientEmail: parsedEmail.data,
-        recipientDisplayName: row.user.displayName,
-        certificateUrl: resolveCertificateUrl(h3Event, event.slug, row.application.userId)
-      })
-    )
-
-    if (enqueueResult.status !== 'enqueued') {
-      await clearCertificateEmailReservation(database, row.application.id)
-      failures.push({
-        applicationId: row.application.id,
-        userId: row.application.userId,
-        reason: enqueueResult.reason
-      })
+    const source = 'assignmentId' in row
+      ? { notificationType: 'staff_certificate' as const, assignmentId: row.assignmentId }
+      : { notificationType: 'certificate' as const, applicationId: row.application.id }
+    const email = {
+      ...source,
+      eventId,
+      eventName: event.name,
+      eventSlug: event.slug,
+      recipientUserId: row.user.id,
+      recipientEmail: parsedEmail.data,
+      recipientDisplayName: row.user.displayName,
+      certificateUrl: resolveCertificateUrl(h3Event, event.slug, row.user.id)
+    }
+    const result = await enqueueEventOutcomeEmailMessage(h3Event, buildEventOutcomeEmailQueueMessage(email))
+    if (result.status !== 'enqueued') {
+      await settleCertificateEmail(database, email, false)
+      failures.push({ ...source, userId: row.user.id, reason: result.reason })
       continue
     }
 
-    const updatedApplication: UserApplicationRecord = {
-      ...row.application,
-      certificateEmailQueuedAt: queuedAt,
-      certificateEmailQueuedByUserId: actor.platformUser.id,
-      updatedAt: queuedAt
+    enqueuedCount += 1
+    if ('application' in row) {
+      applications.push(serializeUserApplication({ ...row.application, ...reservation, updatedAt: queuedAt }, {
+        user: row.user,
+        isEventStaff: false
+      }))
     }
-
-    applications.push(serializeUserApplication(updatedApplication, {
-      user: row.user as UserRecord,
-      isEventStaff: false
-    }))
   }
 
   await writeAuditLog(database, {
@@ -208,7 +172,7 @@ export default defineApiHandler(async (h3Event) => {
     action: 'event.certificate_emails_enqueued',
     metadata: {
       eligibleCount: candidateRows.length,
-      enqueuedCount: applications.length,
+      enqueuedCount,
       skippedAlreadyQueuedCount,
       skippedInvalidEmailCount,
       failedCount: failures.length
@@ -217,7 +181,7 @@ export default defineApiHandler(async (h3Event) => {
 
   return apiData({
     eligibleCount: candidateRows.length,
-    enqueuedCount: applications.length,
+    enqueuedCount,
     skippedAlreadyQueuedCount,
     skippedInvalidEmailCount,
     failedCount: failures.length,

@@ -118,9 +118,11 @@ This document defines the canonical permissions for the Codex event platform.
 | Approve application | No | No | No | Yes | Yes |
 | Reject application | No | No | No | Yes | Yes |
 | Override participant attendance (joined / not joined) for certificates | No | No | No | Yes, approved applications only; the override wins over the recorded check-in and repeating the active decision clears it | Yes, approved applications only; the override wins over the recorded check-in and repeating the active decision clears it |
-| Disable or enable own certificate generation | No | Yes | No | No | No |
+| Disable or enable own participation certificate generation | No | Yes | No | No | No |
+| Hide or show own staff certificate after completion | No | No | Yes | If marked as staff | If marked as staff |
 | Revoke or restore participant certificate access | No | No | No | Yes, approved applications only; revocation is available only while the participant currently has certificate access | Yes, approved applications only; revocation is available only while the participant currently has certificate access |
-| Send certificate emails | No | No | No | Yes, for currently available certificates that have not already had an email queued or sent | Yes, for currently available certificates that have not already had an email queued or sent |
+| Revoke or restore staff certificate access after completion | No | No | No | Yes, only available certificates can be revoked | Yes, only available certificates can be revoked |
+| Send certificate emails to participants and eligible staff | No | No | No | Yes, for available certificates with no prior or pending send | Yes, for available certificates with no prior or pending send |
 
 In an event that uses the Luma guest list, the `system` actor also approves a `submitted` application when Luma approves the matching guest and withdraws a `submitted` or `approved` application when Luma declines it. Event admins and platform admins keep every application permission above.
 
@@ -345,7 +347,7 @@ required-document changes take effect on the next MCP request.
 - Judges, staff, event admins, and platform admins can manage event photo galleries for events where they hold that access.
 - Highlighted event photos define the curated account-scoped gallery view and do not affect public event gallery visibility.
 - Public event detail pages expose a Gallery tab only when the event has one or more gallery photos marked public.
-- Participation certificates at `/events/:slug/:userId` are publicly viewable for approved, effectively checked-in participants with active accounts who have not disabled certificate generation and whose certificate access has not been revoked, including the participant's name, the event, the certificate date, the Hackathon submission track when one applies, and the single configured Build track when unambiguous. Image and PDF downloads are public, matching the shareable certificate link.
+- Anyone can view a certificate at `/events/:slug/:userId` and download its PNG and PDF for a visible event, an active account, and a certificate that the owner has enabled and an admin has not revoked. Participants need approval and effective attendance. A current staff designation takes priority and requires event completion. A Track Mentor certificate shows the assigned track, published open track, or published challenge title. The certificate gives no access to the challenge materials or staff instructions.
 - The public event feedback route is unlinked and available only after the event reaches `completed`.
 - Participants can see shortlist status only for their own team, and only from `pitch` onward when that team advanced.
 - Winner-project visibility and opt-in published-project visibility are delayed until `completed`; before completion, public and account detail pages keep the `Prizes` surface and participant overview or workspace views do not expose completed project showcase snippets.

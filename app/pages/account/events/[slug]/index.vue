@@ -30,7 +30,7 @@ import {
 } from '~/domains/events/presentation'
 import type { EventParticipationRankSummary } from '~/domains/events/participation'
 import { isApplicationEffectivelyCheckedIn } from '#shared/domains/applications/check-in'
-import { buildEventCertificatePath } from '#shared/domains/events/certificates'
+import { buildEventCertificatePath, certificateRoleDetails } from '#shared/domains/events/certificates'
 import { canViewEventProgram } from '#shared/domains/events/program'
 import type {
   ParticipantApiDataResponse,
@@ -288,16 +288,19 @@ watch(accountLumaEmail, (nextEmail) => {
 }, {
   immediate: true
 })
-const canManageParticipantCertificateGeneration = computed(() => {
-  const application = participationRecord.value?.application
+const staffCertificate = computed(() => entryPage.value?.staffCertificate)
+const ownCertificate = computed(() => {
+  if (actor.value?.kind !== 'platform_user' || event.value?.state !== 'completed') return null
 
-  return actor.value?.kind === 'platform_user'
-    && event.value?.state === 'completed'
-    && application?.status === 'approved'
-    && application.isCheckedIn
-    && !application.certificateRevokedAt
+  if (staffCertificate.value || currentEventRole.value?.isStaff) {
+    return staffCertificate.value?.certificateRevokedAt ? null : staffCertificate.value
+  }
+
+  const application = participationRecord.value?.application
+  return application?.status === 'approved' && application.isCheckedIn && !application.certificateRevokedAt
+    ? application
+    : null
 })
-const isCertificateGenerationDisabled = computed(() => Boolean(participationRecord.value?.application?.certificateHiddenAt))
 const selectedTrackId = computed(() => participationRecord.value?.application?.selectedTrackId ?? null)
 const accountEventTracks = computed(() => event.value?.tracks ?? [])
 const canSelectParticipantTrack = computed(() =>
@@ -323,11 +326,11 @@ const selectedBuildTrackOverviewTrack = computed(() => {
 const showSelectedBuildTrackOverviewNotice = computed(() =>
   Boolean(selectedBuildTrackOverviewTrack.value)
 )
-const participantCertificatePath = computed(() => {
+const ownCertificatePath = computed(() => {
   if (
     actor.value?.kind !== 'platform_user'
-    || !canManageParticipantCertificateGeneration.value
-    || isCertificateGenerationDisabled.value
+    || !ownCertificate.value
+    || ownCertificate.value.certificateHiddenAt
   ) {
     return null
   }
@@ -366,35 +369,31 @@ async function chooseChallenge(challengeId: string | null, cardId: string) {
   }
 }
 
-async function setCertificateGenerationDisabled(disabled: boolean) {
-  const application = participationRecord.value?.application
+async function setCertificatePublic(isPublic: boolean) {
+  if (!ownCertificate.value || isCertificateVisibilityPending.value) return
 
-  if (!application || isCertificateVisibilityPending.value) {
-    return
-  }
-
+  const source = staffCertificate.value ? 'staff' : 'applications'
   isCertificateVisibilityPending.value = true
 
   try {
-    const response = await apiFetch<ParticipantApiDataResponse<ParticipantApplicationRecord>>(
-      `/api/events/${workspaceEventId.value}/applications/me/actions/set-certificate-visibility`,
+    const response = await apiFetch<ParticipantApiDataResponse<{ certificateHiddenAt: string | null }>>(
+      `/api/events/${workspaceEventId.value}/${source}/me/actions/set-certificate-visibility`,
       {
         method: 'POST',
-        body: { hidden: disabled }
+        body: { hidden: !isPublic }
       }
     )
 
-    updateParticipationRecordApplication(response.data)
-    await refreshAccountEvent()
+    await Promise.all([refreshAccountEvent(), certificatesPageRequest.refresh()])
     toast.add({
       title: response.data.certificateHiddenAt
-        ? 'Certificate generation disabled'
-        : 'Certificate generation enabled',
+        ? 'Certificate hidden'
+        : 'Certificate is public',
       color: 'success'
     })
   } catch (error) {
     toast.add({
-      title: 'Certificate generation could not be changed',
+      title: 'Certificate visibility could not be changed',
       description: normalizeParticipantApiError(error).message,
       color: 'error'
     })
@@ -665,7 +664,11 @@ async function refreshMemberTeam(eventSlug: string) {
   ])
 }
 
-async function refreshAttendance(eventSlug: string) {
+async function refreshAttendance(eventSlug: string, certificateUserId?: string) {
+  if (certificateUserId && certificateUserId === actor.value?.platformUser?.id) {
+    await entryPageRequest.refreshFor(eventSlug)
+  }
+
   await Promise.all([
     participantsPageRequest.refreshFor(eventSlug),
     certificatesPageRequest.refreshFor(eventSlug)
@@ -1482,48 +1485,42 @@ useSeoMeta({
         />
 
         <section
-          v-if="canManageParticipantCertificateGeneration"
+          v-if="ownCertificate"
           data-testid="account-event-certificate-panel"
           class="rounded-xl !border !border-black/8 !bg-white/78 !shadow-[0_12px_32px_-28px_rgba(15,23,42,0.5)] !backdrop-blur-xl dark:!border-white/[0.10] dark:!bg-[#151515]/64 px-5 py-5"
         >
           <div class="flex flex-wrap items-center justify-between gap-4">
             <div class="space-y-1">
               <h2 class="text-lg font-semibold text-highlighted dark:text-white">
-                Your participation certificate
+                {{ staffCertificate ? 'Your ' + certificateRoleDetails[staffCertificate.role].title : 'Your participation certificate' }}
               </h2>
               <p class="text-sm text-neutral-600 dark:text-[#A3A3A3]">
-                {{ isCertificateGenerationDisabled
-                  ? 'Certificate generation is disabled. Nobody can view this certificate until you enable generation again.'
-                  : 'You checked in at this event. View, share, or download your certificate.' }}
+                {{ ownCertificatePath
+                  ? 'Anyone with the link can view and download your certificate.'
+                  : 'Your certificate is hidden. Existing links will open again when you make it public.' }}
               </p>
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-              <div class="flex items-start gap-3 rounded-xl border border-black/8 bg-black/[0.02] px-4 py-3 dark:border-white/[0.08] dark:bg-white/[0.03]">
+              <div class="flex items-center gap-2 px-2">
+                <label
+                  for="certificate-generation-toggle"
+                  class="text-sm font-medium text-highlighted dark:text-white"
+                >
+                  Public link
+                </label>
                 <UiSwitch
                   id="certificate-generation-toggle"
-                  :model-value="isCertificateGenerationDisabled"
+                  :model-value="Boolean(ownCertificatePath)"
                   :disabled="isCertificateVisibilityPending"
                   data-testid="certificate-generation-toggle"
-                  class="data-[state=checked]:bg-red-500 dark:data-[state=checked]:bg-red-500"
-                  @update:model-value="setCertificateGenerationDisabled(Boolean($event))"
+                  @update:model-value="setCertificatePublic"
                 />
-                <div class="space-y-1">
-                  <label
-                    for="certificate-generation-toggle"
-                    class="block text-sm font-medium text-highlighted dark:text-white"
-                  >
-                    Disable certificate generation
-                  </label>
-                  <p class="text-xs font-medium uppercase tracking-[0.14em] text-muted">
-                    {{ isCertificateGenerationDisabled ? 'Certificate generation disabled' : 'Certificate generation enabled' }}
-                  </p>
-                </div>
               </div>
 
               <AppButton
-                v-if="participantCertificatePath"
-                :to="participantCertificatePath"
+                v-if="ownCertificatePath"
+                :to="ownCertificatePath"
                 color="neutral"
                 variant="solid"
                 trailing-icon="i-lucide-arrow-up-right"

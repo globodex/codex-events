@@ -9,6 +9,7 @@ import {
   userApplications,
   users
 } from '../../../../server/database/schema'
+import { processEventOutcomeEmailQueueMessage } from '../../../../server/domains/outcomes/email-queue'
 import { createApiRouteTestHarness } from '../../../support/backend/api-route'
 
 const sendCertificateEmailsPath = '/api/events/event_1/applications/actions/send-certificate-emails'
@@ -212,6 +213,37 @@ describe('application certificate email routes', () => {
     })
 
     expect(regularResponse.status).toBe(403)
+  })
+
+  test('a completed event queues staff once and rechecks access before sending the thank-you', async () => {
+    const { harness, send } = createHarness({ sub: 'auth0|event_admin', email: 'event-admin@example.com' })
+    await seedCertificateEmailContext(harness)
+    await harness.database.update(events).set({ state: 'completed' })
+    const enqueue = () => harness.request(sendCertificateEmailsPath, { method: 'POST' })
+    expect(await (await enqueue()).json()).toMatchObject({ data: { enqueuedCount: 2 } })
+    expect(await (await enqueue()).json()).toMatchObject({ data: { enqueuedCount: 0 } })
+    const first = send.mock.calls[1]?.[0]
+    expect(first).toMatchObject({
+      notificationType: 'staff_certificate', assignmentId: 'role_staff', recipientEmail: 'staff@example.com',
+      certificateUrl: 'https://events.example/events/codex-build-vienna/staff_user'
+    })
+    const sendOutcomeEmail = vi.fn(async () => ({ status: 'sent' as const, messageId: 'confirmation' }))
+    const deliver = (body: unknown) => processEventOutcomeEmailQueueMessage({
+      id: 'test', body, attempts: 1, ack: vi.fn(), retry: vi.fn()
+    }, { database: harness.database, sendOutcomeEmail })
+    const staffRow = eq(eventRoleAssignments.id, 'role_staff')
+    await harness.database.update(eventRoleAssignments).set({ certificateRevokedAt: '2026-06-21T00:00:00.000Z' }).where(staffRow)
+    expect((await deliver(first)).reason).toBe('certificate_unavailable')
+    expect(sendOutcomeEmail).not.toHaveBeenCalled()
+    expect(await (await enqueue()).json()).toMatchObject({ data: { enqueuedCount: 0 } })
+    await harness.database.update(eventRoleAssignments).set({ certificateRevokedAt: null }).where(staffRow)
+    await harness.database.delete(userApplications).where(eq(userApplications.userId, 'staff_user'))
+    expect(await (await enqueue()).json()).toMatchObject({ data: { enqueuedCount: 1 } })
+    const next = send.mock.calls[2]?.[0]
+    expect((await deliver(next)).reason).toBe('delivery_sent')
+    expect((await deliver(next)).reason).toBe('already_sent')
+    expect(sendOutcomeEmail).toHaveBeenCalledTimes(1)
+    expect(await (await enqueue()).json()).toMatchObject({ data: { enqueuedCount: 0 } })
   })
 
   test('event admin can rerun certificate email sends for newly eligible participants only', async () => {

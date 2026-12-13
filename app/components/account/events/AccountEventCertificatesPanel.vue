@@ -3,7 +3,8 @@ import type { ApiDataResponse } from '~/lib/api'
 import { normalizeApiError } from '~/lib/api'
 import type {
   AccountEventCertificateParticipant,
-  AccountEventCertificatesPage
+  AccountEventCertificatesPage,
+  CertificateRecipient
 } from '#shared/domains/events/account-event-certificates-page'
 import {
   formatApplicationAttendanceSource,
@@ -14,14 +15,14 @@ import {
 import { buildProfileIconHref } from '~/domains/accounts/profile-icon'
 import { formatTimestamp } from '~/lib/date-formatting'
 import type { ApplicationCheckInOverrideStatus } from '#shared/domains/applications/check-in'
-import { buildEventCertificatePath } from '#shared/domains/events/certificates'
+import { buildEventCertificatePath, certificateRoleDetails } from '#shared/domains/events/certificates'
 import { useApiClient } from '~/composables/useApiClient'
 
 const props = withDefaults(defineProps<{
   eventId: string
   eventSlug: string
   page: AccountEventCertificatesPage | null
-  refreshPage: (eventSlug: string) => Promise<void>
+  refreshPage: (eventSlug: string, certificateUserId?: string) => Promise<void>
   isLoading?: boolean
   loadErrorMessage?: string
 }>(), {
@@ -44,6 +45,7 @@ const certificateEmailActionKey = 'certificate-emails:send'
 
 const attendanceFilters = [
   { id: 'all', label: 'All' },
+  { id: 'staff', label: 'Staff' },
   { id: 'checked_in', label: 'Checked in' },
   { id: 'not_checked_in', label: 'Not checked in' }
 ] as const
@@ -57,48 +59,39 @@ type AttendanceFilter = (typeof attendanceFilters)[number]['id']
 
 const activeAttendanceFilter = ref<AttendanceFilter>('all')
 
-// The server sends every confirmed participant of the event and leaves out event staff.
 const approvedApplications = computed(() => props.page?.applications ?? [])
+const staff = computed(() => props.page?.staff ?? [])
+const recipients = computed<CertificateRecipient[]>(() => [...approvedApplications.value, ...staff.value])
+const checkedInCount = computed(() => approvedApplications.value.filter(isApplicationCheckedIn).length)
+const attendanceFilterTabs = computed(() => {
+  const counts = {
+    all: recipients.value.length,
+    staff: staff.value.length,
+    checked_in: checkedInCount.value,
+    not_checked_in: approvedApplications.value.length - checkedInCount.value
+  }
+  return attendanceFilters
+    .filter(filter => filter.id !== 'staff' || counts.staff > 0)
+    .map(filter => ({ ...filter, count: counts[filter.id] }))
+})
 
-const visibleApplications = computed(() => {
-  const normalizedSearch = searchTerm.value.trim().toLowerCase()
+const visibleRecipients = computed(() => {
+  const search = searchTerm.value.trim().toLowerCase()
+  const filter = activeAttendanceFilter.value
+  return recipients.value.filter((recipient) => {
+    const isStaff = 'role' in recipient
+    if (filter === 'staff' && !isStaff) return false
+    if (filter === 'checked_in' && (isStaff || !isApplicationCheckedIn(recipient))) return false
+    if (filter === 'not_checked_in' && (isStaff || isApplicationCheckedIn(recipient))) return false
 
-  return approvedApplications.value.filter((application) => {
-    if (activeAttendanceFilter.value === 'checked_in' && !isApplicationCheckedIn(application)) {
-      return false
-    }
-
-    if (activeAttendanceFilter.value === 'not_checked_in' && isApplicationCheckedIn(application)) {
-      return false
-    }
-
-    if (!normalizedSearch) {
-      return true
-    }
-
-    return [application.user?.displayName, application.user?.email]
-      .some(value => value?.toLowerCase().includes(normalizedSearch))
+    return !search || [recipient.user.displayName, recipient.user.email, isStaff && recipient.trackName]
+      .some(value => value && value.toLowerCase().includes(search))
   })
 })
 
-const checkedInCount = computed(() => approvedApplications.value.filter(application => isApplicationCheckedIn(application)).length)
-const notCheckedInCount = computed(() => approvedApplications.value.length - checkedInCount.value)
-const certificateEmailReadyApplications = computed(() =>
-  approvedApplications.value.filter(application => canSendCertificateEmail(application))
-)
-const certificateEmailReadyCount = computed(() => certificateEmailReadyApplications.value.length)
+const certificateEmailReadyCount = computed(() => recipients.value.filter(canSendCertificateEmail).length)
 const certificateEmailSentCount = computed(() =>
-  approvedApplications.value.filter(application => Boolean(application.certificateEmailSentAt)).length
-)
-const attendanceFilterTabs = computed(() =>
-  attendanceFilters.map(filter => ({
-    ...filter,
-    count: filter.id === 'all'
-      ? approvedApplications.value.length
-      : filter.id === 'checked_in'
-        ? checkedInCount.value
-        : notCheckedInCount.value
-  }))
+  recipients.value.filter(row => row.certificateEmailSentAt).length
 )
 const isCertificateEmailActionPending = computed(() => pendingActionKey.value === certificateEmailActionKey)
 const isCertificateEmailActionDisabled = computed(() =>
@@ -135,24 +128,25 @@ async function overrideCheckIn(application: AccountEventCertificateParticipant, 
   }
 }
 
-async function setCertificateRevoked(application: AccountEventCertificateParticipant, revoked: boolean) {
+async function setCertificateRevoked(application: CertificateRecipient, revoked: boolean) {
   if (pendingActionKey.value) {
     return
   }
 
   const eventSlug = props.eventSlug
+  const target = 'role' in application ? `staff/${application.userId}` : `applications/${application.id}`
   pendingActionKey.value = getCertificateRevocationActionKey(application, revoked)
 
   try {
     await apiFetch(
-      `/api/events/${eventId.value}/applications/${application.id}/actions/set-certificate-revocation`,
+      `/api/events/${eventId.value}/${target}/actions/set-certificate-revocation`,
       {
         method: 'POST',
         body: { revoked }
       }
     )
 
-    await props.refreshPage(eventSlug)
+    await props.refreshPage(eventSlug, application.userId)
 
     toast.add({
       title: revoked ? 'Certificate revoked' : 'Certificate restored',
@@ -212,17 +206,17 @@ async function sendCertificateEmails() {
   }
 }
 
-function certificateHref(application: AccountEventCertificateParticipant) {
+function certificateHref(application: CertificateRecipient) {
   return buildEventCertificatePath(props.eventSlug, application.userId)
 }
 
-function canViewCertificate(application: AccountEventCertificateParticipant) {
-  return isApplicationCheckedIn(application)
+function canViewCertificate(application: CertificateRecipient) {
+  return ('role' in application || isApplicationCheckedIn(application))
     && !application.certificateHiddenAt
     && !application.certificateRevokedAt
 }
 
-function canSendCertificateEmail(application: AccountEventCertificateParticipant) {
+function canSendCertificateEmail(application: CertificateRecipient) {
   return canViewCertificate(application)
     && !application.certificateEmailQueuedAt
     && !application.certificateEmailSentAt
@@ -241,19 +235,19 @@ function isCheckInActionDisabled(application: AccountEventCertificateParticipant
   return pendingActionKey.value.length > 0 && !isCheckInActionPending(application, status)
 }
 
-function getCertificateRevocationActionKey(application: AccountEventCertificateParticipant, revoked: boolean) {
-  return `${application.id}:certificate:${revoked ? 'revoke' : 'restore'}`
+function getCertificateRevocationActionKey(application: CertificateRecipient, revoked: boolean) {
+  return `${application.userId}:certificate:${revoked ? 'revoke' : 'restore'}`
 }
 
-function isCertificateRevocationActionPending(application: AccountEventCertificateParticipant, revoked: boolean) {
+function isCertificateRevocationActionPending(application: CertificateRecipient, revoked: boolean) {
   return pendingActionKey.value === getCertificateRevocationActionKey(application, revoked)
 }
 
-function isCertificateRevocationActionDisabled(application: AccountEventCertificateParticipant, revoked: boolean) {
+function isCertificateRevocationActionDisabled(application: CertificateRecipient, revoked: boolean) {
   return pendingActionKey.value.length > 0 && !isCertificateRevocationActionPending(application, revoked)
 }
 
-function getParticipantIdentityLabel(application: AccountEventCertificateParticipant) {
+function getParticipantIdentityLabel(application: CertificateRecipient) {
   if (application.user?.displayName && application.user?.email && application.user.displayName !== application.user.email) {
     return `${application.user.displayName} - ${application.user.email}`
   }
@@ -261,11 +255,11 @@ function getParticipantIdentityLabel(application: AccountEventCertificatePartici
   return application.user?.displayName ?? application.user?.email ?? application.userId
 }
 
-function getParticipantAvatarAlt(application: AccountEventCertificateParticipant) {
+function getParticipantAvatarAlt(application: CertificateRecipient) {
   return application.user?.displayName ?? application.user?.email ?? application.userId
 }
 
-function getParticipantProfileIconHref(application: AccountEventCertificateParticipant) {
+function getParticipantProfileIconHref(application: CertificateRecipient) {
   return buildProfileIconHref(
     application.userId,
     application.user?.profileIconRevision,
@@ -288,7 +282,7 @@ function formatCheckedInTimestamp(application: AccountEventCertificateParticipan
           Certificates
         </h2>
         <p class="text-sm text-muted">
-          Confirm who actually joined this event. Luma check-ins are the default, your decisions override them, and joined participants can generate certificates unless generation is disabled or revoked.
+          Confirm participant attendance here. Staff and mentors receive certificates when the event is complete.
         </p>
       </div>
     </template>
@@ -297,15 +291,15 @@ function formatCheckedInTimestamp(application: AccountEventCertificateParticipan
       v-if="props.isLoading && !props.page"
       color="neutral"
       variant="soft"
-      title="Loading participants"
-      description="Participant records are still loading."
+      title="Loading certificates"
+      description="Certificate records are still loading."
     />
 
     <AppAlert
       v-else-if="props.loadErrorMessage"
       color="error"
       variant="soft"
-      title="Participants could not be loaded"
+      title="Certificates could not be loaded"
       :description="props.loadErrorMessage"
     />
 
@@ -336,7 +330,7 @@ function formatCheckedInTimestamp(application: AccountEventCertificateParticipan
               data-testid="certificates-send-emails"
               @click="sendCertificateEmails"
             >
-              Send certificate emails
+              Send all ready emails
             </AppButton>
             <div class="flex flex-wrap gap-2 text-xs text-muted sm:justify-end">
               <span class="rounded-full border border-black/10 px-3 py-1 text-highlighted dark:border-white/[0.12]">
@@ -354,7 +348,7 @@ function formatCheckedInTimestamp(application: AccountEventCertificateParticipan
             for="certificates-search"
             class="sr-only"
           >
-            Search participants
+            Search by name, email or assignment
           </label>
           <AppInput
             id="certificates-search"
@@ -368,22 +362,24 @@ function formatCheckedInTimestamp(application: AccountEventCertificateParticipan
             data-1p-ignore="true"
             data-lpignore="true"
             data-bwignore="true"
-            placeholder="Search name or email"
+            placeholder="Search by name, email or assignment"
             data-testid="certificates-search"
           />
-          <p class="mt-2 text-[13px] text-neutral-500 dark:text-[#8C8C8C]">
-            {{ checkedInCount }} of {{ approvedApplications.length }} checked in
+          <p
+            v-if="approvedApplications.length && activeAttendanceFilter !== 'staff'"
+            class="mt-2 text-[13px] text-neutral-500 dark:text-[#8C8C8C]"
+          >
+            {{ checkedInCount }} of {{ approvedApplications.length }} participants checked in
           </p>
         </div>
       </section>
 
       <AppAlert
-        v-if="visibleApplications.length === 0"
+        v-if="visibleRecipients.length === 0"
         class="mt-5"
         color="neutral"
         variant="soft"
-        :title="approvedApplications.length === 0 ? 'No approved participants yet' : 'No participants match this view'"
-        :description="approvedApplications.length === 0 ? 'Approved participants will appear here before certificates can be issued.' : 'Try a different attendance filter or search.'"
+        :title="recipients.length === 0 ? 'No certificates yet' : 'No certificates match this view'"
         data-testid="certificates-empty-state"
       />
 
@@ -392,8 +388,8 @@ function formatCheckedInTimestamp(application: AccountEventCertificateParticipan
         class="mt-5 grid gap-5"
       >
         <section
-          v-for="application in visibleApplications"
-          :key="application.id"
+          v-for="application in visibleRecipients"
+          :key="application.userId"
           class="!border !border-black/8 !bg-white/78 !shadow-[0_12px_32px_-28px_rgba(15,23,42,0.5)] !backdrop-blur-xl dark:!border-white/[0.10] dark:!bg-[#151515]/64 overflow-hidden rounded-xl"
           :data-testid="`certificates-row-${application.userId}`"
         >
@@ -409,13 +405,14 @@ function formatCheckedInTimestamp(application: AccountEventCertificateParticipan
 
                 <div class="min-w-0 space-y-1">
                   <p class="text-xs font-semibold uppercase tracking-[0.18em] text-muted">
-                    Participant
+                    {{ 'role' in application ? certificateRoleDetails[application.role].label : 'Participant' }}
                   </p>
                   <div class="flex flex-wrap items-center gap-2">
-                    <h4 class="text-lg font-semibold text-highlighted">
+                    <h4 class="text-lg font-semibold wrap-anywhere text-highlighted">
                       {{ getParticipantIdentityLabel(application) }}
                     </h4>
                     <AppBadge
+                      v-if="'checkedInAt' in application"
                       :color="getApplicationAttendanceStatusColor(application)"
                       variant="soft"
                     >
@@ -426,7 +423,7 @@ function formatCheckedInTimestamp(application: AccountEventCertificateParticipan
                       color="neutral"
                       variant="outline"
                     >
-                      Certificate generation disabled
+                      Certificate hidden
                     </AppBadge>
                     <AppBadge
                       v-if="application.certificateRevokedAt"
@@ -436,7 +433,7 @@ function formatCheckedInTimestamp(application: AccountEventCertificateParticipan
                       Certificate revoked
                     </AppBadge>
                     <span
-                      v-if="formatCheckedInTimestamp(application)"
+                      v-if="'checkedInAt' in application && application.checkedInAt"
                       class="rounded-full border border-black/10 px-3 py-1 text-xs text-highlighted dark:border-white/[0.12]"
                     >
                       {{ formatCheckedInTimestamp(application) }}
@@ -445,18 +442,30 @@ function formatCheckedInTimestamp(application: AccountEventCertificateParticipan
                 </div>
               </div>
 
-              <div class="flex flex-wrap gap-2 text-xs text-muted">
-                <span class="rounded-full border border-black/10 px-3 py-1 text-highlighted dark:border-white/[0.12]">
+              <div
+                v-if="'checkedInAt' in application || application.trackName"
+                class="flex flex-wrap gap-2 text-xs text-muted"
+              >
+                <span
+                  v-if="'checkedInAt' in application"
+                  class="rounded-full border border-black/10 px-3 py-1 text-highlighted dark:border-white/[0.12]"
+                >
                   {{ formatApplicationAttendanceSource(application) }}
                 </span>
                 <span
-                  v-if="application.user?.email"
+                  v-else-if="application.trackName"
+                  class="font-semibold wrap-anywhere text-highlighted"
+                >
+                  {{ application.trackName }}
+                </span>
+                <span
+                  v-if="'checkedInAt' in application && application.user.email"
                   class="rounded-full border border-black/10 px-3 py-1 text-highlighted dark:border-white/[0.12]"
                 >
                   Account: {{ application.user.email }}
                 </span>
                 <span
-                  v-if="application.user?.lumaEmail"
+                  v-if="'checkedInAt' in application && application.user.lumaEmail"
                   class="rounded-full border border-black/10 px-3 py-1 text-highlighted dark:border-white/[0.12]"
                 >
                   Luma: {{ application.user.lumaEmail }}
@@ -465,30 +474,32 @@ function formatCheckedInTimestamp(application: AccountEventCertificateParticipan
             </div>
 
             <div class="grid gap-2 self-center xl:pl-2">
-              <AppButton
-                v-for="decision in checkInDecisions"
-                :key="decision.status"
-                :color="application.checkInOverrideStatus === decision.status ? decision.color : 'neutral'"
-                :variant="application.checkInOverrideStatus === decision.status ? 'soft' : 'outline'"
-                :label="decision.label"
-                :disabled="isCheckInActionDisabled(application, decision.status)"
-                :aria-pressed="application.checkInOverrideStatus === decision.status"
-                :data-testid="`certificates-mark-${decision.status.replace('_', '-')}-${application.userId}`"
-                class="w-full justify-between px-3"
-                @click="overrideCheckIn(application, decision.status)"
-              >
-                <template #trailing>
-                  <AppIcon
-                    v-if="isCheckInActionPending(application, decision.status)"
-                    name="i-lucide-loader-circle"
-                    class="animate-spin"
-                  />
-                  <AppIcon
-                    v-else
-                    :name="decision.icon"
-                  />
-                </template>
-              </AppButton>
+              <template v-if="'checkedInAt' in application">
+                <AppButton
+                  v-for="decision in checkInDecisions"
+                  :key="decision.status"
+                  :color="application.checkInOverrideStatus === decision.status ? decision.color : 'neutral'"
+                  :variant="application.checkInOverrideStatus === decision.status ? 'soft' : 'outline'"
+                  :label="decision.label"
+                  :disabled="isCheckInActionDisabled(application, decision.status)"
+                  :aria-pressed="application.checkInOverrideStatus === decision.status"
+                  :data-testid="`certificates-mark-${decision.status.replace('_', '-')}-${application.userId}`"
+                  class="w-full justify-between px-3"
+                  @click="overrideCheckIn(application, decision.status)"
+                >
+                  <template #trailing>
+                    <AppIcon
+                      v-if="isCheckInActionPending(application, decision.status)"
+                      name="i-lucide-loader-circle"
+                      class="animate-spin"
+                    />
+                    <AppIcon
+                      v-else
+                      :name="decision.icon"
+                    />
+                  </template>
+                </AppButton>
+              </template>
               <AppButton
                 v-if="canViewCertificate(application)"
                 color="neutral"

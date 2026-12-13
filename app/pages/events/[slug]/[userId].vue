@@ -6,6 +6,7 @@ import {
   buildEventCertificatePath,
   buildEventCertificateSummary,
   buildEventCertificateVerificationText,
+  certificateRoleDetails,
   eventCertificatePreviewUserId,
   eventCertificateTypeLabels,
   formatEventCertificatePlacement
@@ -21,7 +22,7 @@ const route = useRoute()
 const slug = computed(() => String(route.params.slug ?? '').trim())
 const userId = computed(() => String(route.params.userId ?? '').trim())
 const isPreview = computed(() => userId.value === eventCertificatePreviewUserId)
-const previewQueryKeys = ['name', 'type', 'rank', 'track', 'project', 'team', 'prizes'] as const
+const previewQueryKeys = ['name', 'type', 'role', 'rank', 'track', 'project', 'team', 'prizes'] as const
 const previewSearch = computed(() => {
   if (!isPreview.value) {
     return ''
@@ -83,17 +84,22 @@ watch(certificatePageError, (error) => {
 
 const hasCertificate = computed(() => certificateStatus.value === 'success' && Boolean(certificateData.value))
 const certificate = computed(() => certificateData.value!)
+const roleDetails = computed(() => certificateRoleDetails[certificate.value.role])
 const typeLabel = computed(() => eventCertificateTypeLabels[certificate.value.eventType])
 const locationLabel = computed(() => [certificate.value.city, certificate.value.country].filter(part => part.trim().length > 0).join(', '))
 const dateLine = computed(() => `${certificate.value.eventDateLabel}${locationLabel.value ? ` · ${locationLabel.value}` : ''}`)
 const placementLine = computed(() => certificate.value.placement
   ? [formatEventCertificatePlacement(certificate.value.placement), ...certificate.value.prizes].join(' · ')
   : '')
-const metaLine = computed(() => [
-  certificate.value.trackName ? `${certificate.value.trackName} track` : '',
-  certificate.value.projectName,
-  certificate.value.teamName ? `Team ${certificate.value.teamName}` : ''
-].filter(part => part).join(' · '))
+const metaLine = computed(() => {
+  const { role, trackName, projectName, teamName } = certificate.value
+  if (role === 'mentor') return trackName
+  return [
+    trackName && `${trackName} track`,
+    projectName,
+    teamName && `Team ${teamName}`
+  ].filter(Boolean).join(' · ')
+})
 
 const requestUrl = useRequestURL()
 const certificatePath = computed(() => buildEventCertificatePath(slug.value, userId.value))
@@ -112,7 +118,7 @@ const certificateApiBasePath = computed(() => `/api/public/events/${slug.value}/
 const certificateImageUrl = computed(() => new URL(`${certificateApiBasePath.value}/certificate.png${previewSearch.value}`, requestUrl.origin).toString())
 const certificateSummary = computed(() => hasCertificate.value ? buildEventCertificateSummary(certificate.value) : undefined)
 const certificateSocialTitle = computed(() => hasCertificate.value
-  ? `${certificate.value.participantName} · Certificate of Participation`
+  ? `${certificate.value.participantName} · ${roleDetails.value.title}`
   : undefined)
 const certificateVerificationText = computed(() => buildEventCertificateVerificationText(certificate.value.certificateId))
 const shouldCelebrate = shallowRef(false)
@@ -168,7 +174,7 @@ async function copyCertificateLink() {
 useSeoMeta({
   robots: () => isPreview.value ? 'noindex, nofollow' : undefined,
   title: () => hasCertificate.value
-    ? `${certificate.value.participantName} - Certificate of Participation | Codex Events`
+    ? `${certificate.value.participantName} - ${roleDetails.value.title} | Codex Events`
     : undefined,
   description: () => certificateSummary.value,
   ogTitle: certificateSocialTitle,
@@ -189,8 +195,8 @@ useSeoMeta({
 const certificateStructuredData = computed(() => JSON.stringify({
   '@context': 'https://schema.org',
   '@type': 'EducationalOccupationalCredential',
-  'name': 'Certificate of Participation',
-  'credentialCategory': 'Participation',
+  'name': roleDetails.value.title,
+  'credentialCategory': roleDetails.value.label,
   'identifier': certificate.value.certificateId,
   'url': certificateUrl.value,
   'dateCreated': certificate.value.eventDateIso,
@@ -346,7 +352,7 @@ useHead(() => ({
           {{ certificate.participantName }}
         </h1>
         <p class="mt-1 text-[17px] text-neutral-600 dark:text-white/65 sm:text-[19px]">
-          has participated in
+          {{ roleDetails.contribution }}
         </p>
         <p class="mt-1.5 text-[24px] font-bold tracking-[-0.01em] text-neutral-950 dark:text-white sm:text-[30px]">
           {{ certificate.eventName }}

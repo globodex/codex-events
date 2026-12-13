@@ -123,7 +123,10 @@ describe('event outcome email utilities', () => {
     expect(payload?.headers?.['X-Codex-Notification-Type']).toBe('event_winner')
   })
 
-  test('sends certificate thank-you emails with the certificate link', async () => {
+  test.each([
+    { source: { notificationType: 'certificate', applicationId: 'application_1' }, action: 'joining', key: 'certificate:application_1' },
+    { source: { notificationType: 'staff_certificate', assignmentId: 'staff_1' }, action: 'supporting', key: 'staff_certificate:staff_1' }
+  ] as const)('sends the $source.notificationType thank-you with the right link and email key', async ({ source, action, key }) => {
     const send = vi.fn(async () => ({
       messageId: 'email_3'
     }))
@@ -134,11 +137,10 @@ describe('event outcome email utilities', () => {
     })
 
     const result = await sendEventOutcomeEmail(event, {
-      notificationType: 'certificate',
+      ...source,
       eventId: 'event_1',
       eventName: 'Codex Build Vienna',
       eventSlug: 'codex-build-vienna',
-      applicationId: 'application_1',
       recipientUserId: 'user_1',
       recipientEmail: 'participant@example.com',
       recipientDisplayName: 'Ada Lovelace',
@@ -153,11 +155,11 @@ describe('event outcome email utilities', () => {
     })
 
     const payload = send.mock.calls[0]?.[0]
-    expect(payload?.subject).toBe('Thank you for joining Codex Build Vienna')
-    expect(payload?.text).toContain('Thank you for joining Codex Build Vienna.')
+    expect(payload?.subject).toBe(`Thank you for ${action} Codex Build Vienna`)
+    expect(payload?.text).toContain(`Thank you for ${action} Codex Build Vienna.`)
     expect(payload?.text).toContain('https://events.example/events/codex-build-vienna/user_1')
     expect(payload?.html).toContain('View your certificate')
     expect(payload?.headers?.['X-Codex-Notification-Type']).toBe('event_certificate')
-    expect(payload?.headers?.['X-Codex-Email-Key']).toBe('event-outcome:certificate:application_1:user_1')
+    expect(payload?.headers?.['X-Codex-Email-Key']).toBe(`event-outcome:${key}:user_1`)
   })
 })

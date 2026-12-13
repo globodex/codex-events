@@ -247,6 +247,11 @@ export interface AccountEventEntryPage {
   event: AccountEventEntryEvent
   access: AccountEventEntryAccess | null
   participation: AccountEventEntryParticipation | null
+  staffCertificate: {
+    role: 'staff' | 'mentor'
+    certificateHiddenAt: string | null
+    certificateRevokedAt: string | null
+  } | null
   /**
    * The credit offers that the Overview tab shows to the caller: the offers that the caller can
    * claim now, and the offers that the caller already claimed. Organizers manage the offers in
@@ -475,6 +480,11 @@ export const accountEventEntryPageSchema = z.object({
   event: accountEventEntryEventSchema,
   access: accountEventEntryAccessSchema.nullable(),
   participation: accountOverviewRecordSchema.nullable(),
+  staffCertificate: z.object({
+    role: z.enum(['staff', 'mentor']),
+    certificateHiddenAt: z.string().nullable(),
+    certificateRevokedAt: z.string().nullable()
+  }).nullable(),
   participantCredits: z.array(accountEventEntryParticipantCreditOfferSchema),
   challenges: z.array(accountEventEntryChallengeSchema),
   talkProposal: accountEventEntryTalkProposalSchema.nullable(),

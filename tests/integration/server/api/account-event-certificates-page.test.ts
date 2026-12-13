@@ -114,6 +114,8 @@ describe('account event certificates page reads', () => {
     expect(page.applications.at(0)?.userId).toBe('participant_101')
     expect(page.applications.at(-1)?.userId).toBe('participant_001')
     expect(page.applications.map(application => application.userId)).not.toContain('staff_member')
+    expect(page.staff).toMatchObject([{ role: 'staff', userId: 'staff_member', certificateHiddenAt: null, certificateRevokedAt: null }])
+    expect(page.staff[0]).not.toHaveProperty('checkedInAt')
     expect(page.applications.map(application => application.userId)).not.toContain('waiting_member')
     // A row holds only what the Certificates tab shows, not the whole registration.
     expect(Object.keys(body.data.page.applications[0]!).sort()).toEqual([

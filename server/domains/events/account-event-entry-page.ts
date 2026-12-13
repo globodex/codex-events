@@ -26,6 +26,7 @@ import {
   listEventTracks,
   serializeAccountEvent
 } from '#server/domains/events'
+import { staffCertificateDetails } from '#server/domains/events/certificates'
 import { listReadableEventChallenges } from '#server/domains/events/challenges'
 import { loadEventDecks } from '#server/domains/events/decks'
 import {
@@ -309,6 +310,7 @@ export const accountEventEntryPageRoute = defineAccountEventPageRoute({
     // The Overview tab shows these challenges and open tracks with their decks; the tab list asks
     // whether there are any.
     const readableChallenges = listReadableEventChallenges({ event, authorization: context.authorization, application })
+    const staff = roles.find(role => role.isStaff)
     const [participation, participantCredits, challengeDecks] = await Promise.all([
       loadParticipation(context, application, memberships),
       listEventCreditOffersForOverview(context.database, {
@@ -316,7 +318,7 @@ export const accountEventEntryPageRoute = defineAccountEventPageRoute({
         userId,
         claimAccess: getEventCreditClaimAccess({
           event,
-          isEventStaff: roles.some(role => role.isStaff),
+          isEventStaff: Boolean(staff),
           application
         })
       }),
@@ -380,6 +382,17 @@ export const accountEventEntryPageRoute = defineAccountEventPageRoute({
       event: accountEvent,
       access,
       participation: participationRecord,
+      staffCertificate: staff && event.state === 'completed' && !event.hiddenAt
+        ? {
+            role: staffCertificateDetails(
+              tracks.find(track => track.id === staff.staffTrackId)?.name ?? null,
+              staff.staffChallengeId,
+              readableChallenges
+            ).role,
+            certificateHiddenAt: staff.certificateHiddenAt,
+            certificateRevokedAt: staff.certificateRevokedAt
+          }
+        : null,
       participantCredits,
       challenges: readableChallenges.map(challenge => ({ ...challenge, deck: challengeDecks.get(challenge.id) ?? emptyDeck })),
       talkProposal,

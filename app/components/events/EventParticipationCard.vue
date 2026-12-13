@@ -21,7 +21,11 @@ const props = defineProps<{
 }>()
 
 const primaryAction = computed(() => getEventParticipationPrimaryAction(props.record))
-const certificateAction = computed(() => getEventParticipationCertificateAction(props.record))
+const { actor } = useAccountBootstrap()
+const certificateAction = computed(() => {
+  const staff = actor.value?.eventRoles.some(role => role.eventId === props.record.event.id && role.isStaff)
+  return staff ? null : getEventParticipationCertificateAction(props.record)
+})
 const eventMetaItems = computed(() => [
   formatEventTypeLabel(props.record.event.eventType),
   formatEventDateWithWeekday(props.record.event.startsAt),

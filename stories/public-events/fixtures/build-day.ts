@@ -183,6 +183,7 @@ export const winningProject: WinnerEntry = {
 }
 
 export const publicCertificate: EventCertificate = {
+  role: 'participant',
   participantName: 'Mara Berger',
   eventName: publicBuildDay.name,
   eventSlug: publicBuildDay.slug,

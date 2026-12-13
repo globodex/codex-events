@@ -5,13 +5,9 @@ import satori, { init as initSatori } from 'satori/standalone'
 import { loadCertificateBadge } from '#server/domains/events/certificate-badge'
 import { loadCertificateFonts } from '#server/domains/events/certificate-fonts'
 import { resvgWasmModule, layoutWasmModule } from '#server/domains/events/certificate-wasm.mjs'
-import { certificateFoilDataUrl, certificateMetals, glintPath, trophyPath } from '#shared/domains/events/certificate-design'
+import { certificateBadge, certificateFoilDataUrl, glintPath } from '#shared/domains/events/certificate-design'
 import type { EventCertificate } from '#shared/domains/events/certificates'
-import {
-  eventCertificateTypeLabels,
-  formatEventCertificatePlacement,
-  resolveEventCertificatePlacementTier
-} from '#shared/domains/events/certificates'
+import { certificateHeading, eventCertificateTypeLabels } from '#shared/domains/events/certificates'
 
 export const certificateImageWidth = 1200
 export const certificateImageHeight = 630
@@ -99,10 +95,22 @@ function footerCell(label: string, value: string, maxWidth?: number) {
 }
 
 function buildCertificateImageTree(certificate: EventCertificate, verifyUrl: string, badgeDataUrl: string) {
-  const tier = certificate.placement ? resolveEventCertificatePlacementTier(certificate.placement) : null
-  const metal = tier && certificateMetals[tier]
+  const badge = certificateBadge(certificate)
   const participantName = certificate.participantName.toUpperCase()
-  const track = certificate.trackName
+  const track = certificate.role === 'participant' ? certificate.trackName : null
+  const mentorTrack = certificate.role === 'mentor' ? certificate.trackName : null
+  const assignment = mentorTrack && badge
+    ? box({
+        maxWidth: 775,
+        fontSize: mentorTrack.length > 58 ? 19 : 23,
+        fontWeight: 600,
+        lineClamp: 3,
+        wordBreak: 'break-word',
+        textWrap: 'balance',
+        textAlign: 'center',
+        color: badge.edge
+      }, mentorTrack)
+    : null
   const rule = box({ width: 68, height: 1, backgroundColor: '#ffffffaa' })
 
   return box({
@@ -128,26 +136,26 @@ function buildCertificateImageTree(certificate: EventCertificate, verifyUrl: str
       alignItems: 'center',
       justifyContent: 'center',
       flex: 1,
-      gap: 18
+      gap: mentorTrack ? 13 : 18
     }, [
-      certificate.placement && metal
+      badge
         ? box({
             alignItems: 'center',
             gap: 10,
             borderRadius: 30,
             padding: '9px 22px',
-            border: `1px solid ${metal.edge}`,
-            backgroundImage: `linear-gradient(115deg, ${metal.metal}, ${metal.edge} 27%, ${metal.metal} 55%, ${metal.edge} 95%)`,
-            color: metal.ink,
+            border: `1px solid ${badge.edge}`,
+            backgroundImage: `linear-gradient(115deg, ${badge.metal}, ${badge.edge} 27%, ${badge.metal} 55%, ${badge.edge} 95%)`,
+            color: badge.ink,
             fontSize: 16,
             fontWeight: 600,
             letterSpacing: 4
           }, [
-            svgIcon(trophyPath, '0 0 24 24', metal.ink, 18),
-            box({}, formatEventCertificatePlacement(certificate.placement).toUpperCase())
+            svgIcon(badge.path, '0 0 24 24', badge.ink, 18),
+            box({}, badge.label.toUpperCase())
           ])
         : box({ alignItems: 'center', gap: 8 }, [rule, svgIcon(glintPath, '-1 -1 2 2', '#ffffff', 32), rule]),
-      box({ fontSize: 18, fontWeight: 600, letterSpacing: 6 }, 'CERTIFICATE OF PARTICIPATION'),
+      box({ fontSize: 18, fontWeight: 600, letterSpacing: 6 }, certificateHeading(certificate.role).toUpperCase()),
       box({
         maxWidth: 840,
         fontSize: Math.min(92, Math.max(30, Math.floor(1100 / participantName.length))),
@@ -169,7 +177,8 @@ function buildCertificateImageTree(certificate: EventCertificate, verifyUrl: str
         wordBreak: 'break-word',
         textWrap: 'balance',
         textAlign: 'center'
-      }, certificate.eventName)
+      }, certificate.eventName),
+      ...(assignment ? [assignment] : [])
     ]),
     box({
       position: 'relative',

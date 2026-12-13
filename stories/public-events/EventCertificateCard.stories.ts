@@ -20,6 +20,14 @@ type Story = StoryObj<typeof meta>
 
 export const Participation: Story = {}
 
+export const EventStaff: Story = {
+  args: { certificate: { ...publicCertificate, role: 'staff' } }
+}
+
+export const TrackMentor: Story = {
+  args: { certificate: { ...publicCertificate, role: 'mentor', trackName: 'Agents & Automation' } }
+}
+
 export const Winner: Story = {
   args: {
     certificate: {

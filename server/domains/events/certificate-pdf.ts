@@ -9,17 +9,17 @@ import qrcode from 'qrcode-generator'
 import { loadCertificateBadge } from '#server/domains/events/certificate-badge'
 import { loadCertificateFonts } from '#server/domains/events/certificate-fonts'
 import {
-  certificateEngraving, certificateFinishes, certificateGlints,
-  certificateMetals, glintPath, trophyPath
+  certificateBadge, certificateEngraving, certificateFinishes, certificateGlints, glintPath
 } from '#shared/domains/events/certificate-design'
 import type {
   EventCertificate,
   EventCertificateEventType
 } from '#shared/domains/events/certificates'
 import {
+  certificateHeading,
+  certificateRoleDetails,
   eventCertificateTypeLabels,
-  formatEventCertificatePlacement,
-  resolveEventCertificatePlacementTier
+  formatEventCertificatePlacement
 } from '#shared/domains/events/certificates'
 
 const pageWidth = 841.89
@@ -115,10 +115,10 @@ function drawFoil(page: PDFPage, type: EventCertificateEventType) {
   }
 }
 
-function drawAward(page: PDFPage, font: PDFFont, placement: number | null, y: number) {
-  const tier = placement && resolveEventCertificatePlacementTier(placement)
+function drawAward(page: PDFPage, font: PDFFont, certificate: EventCertificate, y: number) {
+  const badge = certificateBadge(certificate)
   const center = pageWidth / 2
-  if (!tier) {
+  if (!badge) {
     page.drawSvgPath(glintPath, { x: center, y, scale: 12, color: whiteText })
     for (const side of [-1, 1]) {
       page.drawLine({
@@ -129,16 +129,15 @@ function drawAward(page: PDFPage, font: PDFFont, placement: number | null, y: nu
     return whiteText
   }
 
-  const metal = certificateMetals[tier]
-  const edge = rgb(...channels(metal.edge))
-  const ink = rgb(...channels(metal.ink))
-  const label = spacedLabel(formatEventCertificatePlacement(placement))
+  const edge = rgb(...channels(badge.edge))
+  const ink = rgb(...channels(badge.ink))
+  const label = spacedLabel(badge.label)
   const width = font.widthOfTextAtSize(label, 11) + 52
   const left = center - width / 2
   page.drawSvgPath(roundedRectPath(width, 28, 14), {
-    x: left, y: y + 14, color: rgb(...channels(metal.metal)), borderColor: edge, borderWidth: 1.2
+    x: left, y: y + 14, color: rgb(...channels(badge.metal)), borderColor: edge, borderWidth: 1.2
   })
-  page.drawSvgPath(trophyPath, { x: left + 14, y: y + 7, scale: 0.58, color: ink })
+  page.drawSvgPath(badge.path, { x: left + 14, y: y + 7, scale: 0.58, color: ink })
   page.drawText(label, { x: left + 36, y: y - 4, color: ink, size: 11, font })
   return edge
 }
@@ -186,7 +185,7 @@ function drawFooterCells(
     { label: 'EVENT TYPE', value: eventCertificateTypeLabels[certificate.eventType] },
     { label: 'EVENT DATE', value: certificate.eventDateLabel },
     ...(locationLine ? [{ label: 'LOCATION', value: locationLine }] : []),
-    ...(certificate.trackName ? [{ label: 'TRACK', value: certificate.trackName }] : []),
+    ...(certificate.role === 'participant' && certificate.trackName ? [{ label: 'TRACK', value: certificate.trackName }] : []),
     { label: 'CERTIFICATE ID', value: certificate.certificateId }
   ]
 
@@ -239,8 +238,9 @@ export async function renderEventCertificatePdf(certificate: EventCertificate, v
 
   const document = await PDFDocument.create()
   document.registerFontkit(fontkit)
-  document.setTitle(`Certificate of Participation - ${certificate.eventName}`)
-  document.setSubject(`${certificate.participantName} has participated in ${certificate.eventName}`)
+  const { title, contribution } = certificateRoleDetails[certificate.role]
+  document.setTitle(`${title} - ${certificate.eventName}`)
+  document.setSubject(`${certificate.participantName} ${contribution} ${certificate.eventName}`)
   document.setAuthor('Codex Events')
 
   const regular = await document.embedFont(fonts.regular, { subset: true })
@@ -257,21 +257,26 @@ export async function renderEventCertificatePdf(certificate: EventCertificate, v
     certificate.projectName,
     certificate.teamName ? `Team ${certificate.teamName}` : ''
   ].filter(Boolean).join(' · ')
-  const offset = certificate.placement || teamLine ? 0 : 32
-  const awardColor = drawAward(page, semiBold, certificate.placement, 482 - offset)
-  drawCenteredText(page, spacedLabel('Certificate of Participation'), {
+  const offset = certificate.role === 'mentor' || certificate.placement || teamLine ? 0 : 32
+  const awardColor = drawAward(page, semiBold, certificate, 482 - offset)
+  drawCenteredText(page, spacedLabel(certificateHeading(certificate.role)), {
     y: 437 - offset, font: semiBold, size: 12, color: mutedText
   })
   drawCenteredText(page, certificate.participantName.toUpperCase(), {
     y: 365 - offset, font: semiBold, size: 56, color: whiteText
   })
-  drawCenteredText(page, 'has participated in', {
+  drawCenteredText(page, contribution, {
     y: 331 - offset, font: regular, size: 13, color: mutedText
   })
   drawCenteredText(page, certificate.eventName, {
     y: 294 - offset, font: semiBold, size: 23, color: whiteText
   })
 
+  if (certificate.role === 'mentor' && certificate.trackName) {
+    drawCenteredText(page, certificate.trackName, {
+      y: 256, font: semiBold, size: 18, color: awardColor
+    })
+  }
   if (certificate.placement) {
     drawCenteredText(page, [formatEventCertificatePlacement(certificate.placement), ...certificate.prizes].join(' · '), {
       y: 242, font: semiBold, size: 14, color: awardColor

@@ -4,11 +4,15 @@ import { resolve } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
+import staffVisibility from '../../../../server/api/events/[eventId]/staff/me/actions/set-certificate-visibility.post'
+import staffRevocation from '../../../../server/api/events/[eventId]/staff/[userId]/actions/set-certificate-revocation.post'
 import certificateGetHandler from '../../../../server/api/public/events/[slug]/participants/[userId]/certificate.get'
 import certificatePdfGetHandler from '../../../../server/api/public/events/[slug]/participants/[userId]/certificate.pdf.get'
 import certificatePngGetHandler from '../../../../server/api/public/events/[slug]/participants/[userId]/certificate.png.get'
 import {
+  auditLogs,
   evaluationCriteria,
+  eventRoleAssignments,
   events,
   eventTracks,
   judgeAssignments,
@@ -35,7 +39,11 @@ vi.stubGlobal('useStorage', () => ({
   getItemRaw: async (key: string) => readFileSync(resolve(process.cwd(), 'server/assets', key))
 }))
 
+const staffVisibilityPath = '/api/events/event_1/staff/me/actions/set-certificate-visibility'
+const staffRevocationPath = '/api/events/event_1/staff/viewer_user/actions/set-certificate-revocation'
 const certificateRoutes = [
+  { method: 'post' as const, path: '/api/events/:eventId/staff/me/actions/set-certificate-visibility', handler: staffVisibility },
+  { method: 'post' as const, path: '/api/events/:eventId/staff/:userId/actions/set-certificate-revocation', handler: staffRevocation },
   { method: 'get' as const, path: '/api/public/events/:slug/participants/:userId/certificate', handler: certificateGetHandler },
   { method: 'get' as const, path: '/api/public/events/:slug/participants/:userId/certificate.png', handler: certificatePngGetHandler },
   { method: 'get' as const, path: '/api/public/events/:slug/participants/:userId/certificate.pdf', handler: certificatePdfGetHandler }
@@ -217,11 +225,12 @@ describe('public certificate routes', () => {
     const harness = createHarness()
     await seedCertificateContext(harness)
 
-    const response = await harness.request(certificatePath)
+    const response = await harness.request(`${certificatePath}?role=mentor&track=Design`)
 
     expect(response.status).toBe(200)
     const payload = await response.json() as { data: Record<string, unknown> }
     expect(payload.data).toMatchObject({
+      role: 'participant',
       participantName: 'Maria Novák',
       eventName: 'Codex Community Build - Vienna',
       eventSlug: 'codex-build-vienna',
@@ -238,6 +247,88 @@ describe('public certificate routes', () => {
       certificateId: 'BLD-VIE-2026-0620-MNOVAK',
       backgroundImageUrl: null
     })
+  })
+
+  test('an unregistered staff member can publish and hide their certificate only after completion', async () => {
+    const harness = createHarness({ sub: 'auth0|viewer_user', email: 'viewer@example.com' })
+    await seedCertificateContext(harness)
+    const path = certificatePath.replace('participant_user', 'viewer_user')
+    await harness.database.insert(eventRoleAssignments).values({
+      id: 'staff', eventId: 'event_1', userId: 'viewer_user', role: 'staff', isStaff: true
+    })
+    const hide = (hidden: boolean) => harness.request(staffVisibilityPath, { method: 'POST', body: JSON.stringify({ hidden }) })
+    expect((await harness.request(path)).status).toBe(404)
+    expect((await hide(true)).status).toBe(404)
+    await harness.database.update(events).set({ state: 'completed' })
+    expect(await (await harness.request(path)).json()).toMatchObject({
+      data: { role: 'staff', participantName: 'Viewer User', trackName: null, placement: null }
+    })
+    const forbidden = await harness.request(staffRevocationPath, {
+      method: 'POST',
+      body: JSON.stringify({ revoked: true })
+    })
+    expect(forbidden.status).toBe(403)
+    expect((await hide(true)).status).toBe(200)
+    for (const suffix of ['', '.png', '.pdf']) expect((await harness.request(path + suffix)).status).toBe(404)
+    expect((await hide(false)).status).toBe(200)
+    expect((await harness.request(path + '.pdf')).status).toBe(200)
+    expect((await harness.request(path + '.png')).status).toBe(200)
+    await harness.database.delete(eventRoleAssignments)
+    expect((await harness.request(path)).status).toBe(404)
+    expect((await hide(false)).status).toBe(404)
+  })
+
+  test('a staff admin receives a mentor certificate without their participant results, even with a winning team', async () => {
+    const harness = createHarness()
+    await seedCertificateContext(harness, { eventType: 'hackathon', eventState: 'completed', submissionStatus: 'locked' })
+    await seedCompletedJudging(harness)
+    await harness.database.insert(eventRoleAssignments).values({
+      id: 'mentor', eventId: 'event_1', userId: 'participant_user', role: 'event_admin', isStaff: true, staffTrackId: 'track_agents'
+    })
+    expect(await (await harness.request(certificatePath)).json()).toMatchObject({
+      data: { role: 'mentor', trackName: 'Agents & Automation', teamName: null, projectName: null, placement: null, prizes: [] }
+    })
+    await harness.database.update(eventRoleAssignments).set({ certificateHiddenAt: '2026-06-22T00:00:00.000Z' })
+    expect((await harness.request(certificatePath)).status).toBe(404)
+    await harness.database.update(eventRoleAssignments).set({ isStaff: false, staffTrackId: null })
+    expect(await (await harness.request(certificatePath)).json()).toMatchObject({
+      data: { role: 'participant', teamName: 'Night Shift', projectName: 'Deploy Pilot' }
+    })
+  })
+
+  test('only published assignments identify mentors, and admins can revoke and restore staff access', async () => {
+    const harness = createHarness({ sub: 'auth0|admin_user', email: 'admin@example.com' })
+    await seedCertificateContext(harness, { eventState: 'completed' })
+    await harness.database.insert(eventRoleAssignments).values([
+      { id: 'admin', eventId: 'event_1', userId: 'admin_user', role: 'event_admin' },
+      { id: 'mentor', eventId: 'event_1', userId: 'viewer_user', role: 'staff', isStaff: true, staffChallengeId: 'challenge' }
+    ])
+    const path = certificatePath.replace('participant_user', 'viewer_user')
+    const challenges = [
+      { id: 'challenge', title: 'Build tools', isPublished: true, staffInstructions: 'Private notes' },
+      { id: 'open', title: 'Bring an idea', isOpenTrack: true, isPublished: true },
+      { id: 'draft', title: 'Secret idea', isPublished: false }
+    ]
+    await harness.database.update(events).set({ challengesJson: JSON.stringify(challenges) })
+    for (const [id, title] of [['challenge', 'Build tools'], ['open', 'Bring an idea'], ['draft', null], ['removed', null]] as const) {
+      await harness.database.update(eventRoleAssignments)
+        .set({ staffChallengeId: id })
+        .where(eq(eventRoleAssignments.id, 'mentor'))
+      const payload = await (await harness.request(path)).json()
+      expect(payload).toMatchObject({ data: { role: title ? 'mentor' : 'staff', trackName: title } })
+      expect(JSON.stringify(payload)).not.toMatch(/Private notes|Secret idea/)
+    }
+    const revoke = (revoked: boolean) => harness.request(staffRevocationPath, { method: 'POST', body: JSON.stringify({ revoked }) })
+    expect((await revoke(true)).status).toBe(200)
+    for (const suffix of ['', '.png', '.pdf']) expect((await harness.request(path + suffix)).status).toBe(404)
+    expect((await revoke(false)).status).toBe(200)
+    expect((await harness.request(path)).status).toBe(200)
+    const audit = await harness.database.query.auditLogs.findMany({ where: eq(auditLogs.entityId, 'mentor') })
+    expect(audit.map(row => row.action)).toEqual(expect.arrayContaining([
+      'event_role_assignment.certificate_revoked', 'event_role_assignment.certificate_restored'
+    ]))
+    await harness.database.update(users).set({ deletedAt: '2026-06-23T00:00:00.000Z' }).where(eq(users.id, 'viewer_user'))
+    expect((await harness.request(path)).status).toBe(404)
   })
 
   test('uses the display name when canonical name fields are empty', async () => {
@@ -462,6 +553,19 @@ describe('public certificate routes', () => {
       prizes: ['OpenAI API Credits', 'Trophy'],
       certificateId: 'HCK-VIE-2026-0620-BTESTER'
     })
+  })
+
+  test('staff previews only show the assigned track for mentors and never award a placement', async () => {
+    const harness = createHarness()
+    await seedCertificateContext(harness)
+    const preview = '/api/public/events/codex-build-vienna/participants/preview/certificate'
+    for (const role of ['staff', 'mentor']) {
+      const response = await harness.request(`${preview}?role=${role}&track=Design&rank=1&prizes=Credits&project=Pilot&team=Night`)
+      expect(response.status).toBe(200)
+      expect(await response.json()).toMatchObject({
+        data: { role, trackName: role === 'mentor' ? 'Design' : null, teamName: null, projectName: null, placement: null, prizes: [] }
+      })
+    }
   })
 
   test('preview exports are public and uncached', async () => {

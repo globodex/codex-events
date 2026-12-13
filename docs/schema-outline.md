@@ -356,6 +356,12 @@ It describes the intended persistent model at the level of entities, key fields,
 - `is_staff`
 - `staff_track_id`
 - `staff_challenge_id`
+- `certificate_hidden_at`
+- `certificate_revoked_at`
+- `certificate_revoked_by_user_id`
+- `certificate_email_queued_at`
+- `certificate_email_queued_by_user_id`
+- `certificate_email_sent_at`
 - `created_at`
 
 ### Enums
@@ -382,8 +388,9 @@ It describes the intended persistent model at the level of entities, key fields,
 - Event-admin access is scoped to the assignment's `event_id`; event organizers and event admins can still hold participant records in other events.
 - `is_in_judge_pool` controls automatic blind-review distribution and pitch-panel membership.
 - `is_staff` records staff designation for the assignment.
-- `staff_track_id` records participant-facing staff display context only.
-- `staff_challenge_id` records participant-facing staff display context only: the `id` of a challenge or open track in `Event.challenges_json` of the same event. The challenges are stored as JSON, so no foreign key guards the value. The server accepts only an `id` from the challenge list when the value is written, and it resolves the value against the published challenges when it reads.
+- Staff certificate controls and delivery state belong to the assignment. `certificate_hidden_at` records the owner's choice. `certificate_revoked_at` and `certificate_revoked_by_user_id` record admin revocation. `certificate_email_queued_at` and `certificate_email_queued_by_user_id` record the admin's delivery reservation. `certificate_email_sent_at` records successful delivery.
+- `staff_track_id` identifies the supported track on the staff roster and the Track Mentor certificate.
+- `staff_challenge_id` identifies the supported challenge or open track in the same event’s `challenges_json` for the roster and the Track Mentor certificate. The challenges are stored as JSON, so no foreign key guards the value. The server accepts only an `id` from the challenge list when the value is written, and it resolves the value against the published challenges when it reads.
 - A null `staff_track_id` together with a null `staff_challenge_id` means the staff member is shown as whole-event staff. A `staff_challenge_id` that is not a published challenge of the event is shown the same way.
 - `event_admin` can set `is_in_judge_pool` and `is_staff` independently.
 - `event_admin` assignments with `is_staff = true` can also set `staff_track_id` or `staff_challenge_id`.

@@ -54,17 +54,18 @@ export interface EventOutcomeWinnerEmailInput {
   prizeNames: string[]
 }
 
-export interface EventCertificateEmailInput {
-  notificationType: 'certificate'
+export type EventCertificateEmailInput = {
+  certificateUrl: string
   eventId: string
   eventName: string
   eventSlug: string
-  applicationId: string
   recipientUserId: string
   recipientEmail: string | null
   recipientDisplayName?: string | null
-  certificateUrl: string
-}
+} & (
+  | { notificationType: 'certificate', applicationId: string }
+  | { notificationType: 'staff_certificate', assignmentId: string }
+)
 
 export type EventOutcomeEmailInput
   = | EventOutcomeShortlistEmailInput
@@ -156,15 +157,16 @@ function buildEventOutcomeEmailContent(
   const escapedFirstName = escapeHtml(firstName)
   const escapedEventName = escapeHtml(input.eventName)
 
-  if (input.notificationType === 'certificate') {
+  if ('certificateUrl' in input) {
+    const action = input.notificationType === 'staff_certificate' ? 'supporting' : 'joining'
     const escapedCertificateUrl = escapeHtml(input.certificateUrl)
 
     return {
-      subject: `Thank you for joining ${input.eventName}`,
+      subject: `Thank you for ${action} ${input.eventName}`,
       text: [
         `Hi ${firstName},`,
         '',
-        `Thank you for joining ${input.eventName}.`,
+        `Thank you for ${action} ${input.eventName}.`,
         '',
         'Your certificate is ready here:',
         input.certificateUrl,
@@ -174,7 +176,7 @@ function buildEventOutcomeEmailContent(
       ].join('\n'),
       html: [
         `<p>Hi ${escapedFirstName},</p>`,
-        `<p>Thank you for joining <strong>${escapedEventName}</strong>.</p>`,
+        `<p>Thank you for ${action} <strong>${escapedEventName}</strong>.</p>`,
         `<p>Your certificate is ready here:<br><a href="${escapedCertificateUrl}">View your certificate</a></p>`,
         '<p>Best,<br>Codex Community Events</p>'
       ].join('\n'),
@@ -284,8 +286,8 @@ export async function sendEventOutcomeEmail(
   const dashboardUrl = resolveEventDashboardUrl(runtimeConfig, input.eventSlug)
   const content = buildEventOutcomeEmailContent(input, dashboardUrl)
   const replyTo = getOutboundEmailReplyTo(runtimeConfig)
-  const emailKey = input.notificationType === 'certificate'
-    ? `event-outcome:certificate:${input.applicationId}:${input.recipientUserId}`
+  const emailKey = 'certificateUrl' in input
+    ? `event-outcome:${input.notificationType}:${'assignmentId' in input ? input.assignmentId : input.applicationId}:${input.recipientUserId}`
     : `event-outcome:${input.notificationType}:${input.teamId}:${input.recipientUserId}:${input.announcedAt}`
   let response: Awaited<ReturnType<OutboundEmailBindingLike['send']>>
 

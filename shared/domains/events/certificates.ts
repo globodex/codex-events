@@ -4,7 +4,21 @@ export const eventCertificatePreviewUserId = 'preview'
 
 export type EventCertificateEventType = typeof eventCertificateEventTypes[number]
 
+export const eventCertificateRoles = ['participant', 'staff', 'mentor'] as const
+export type EventCertificateRole = typeof eventCertificateRoles[number]
+
+export const certificateRoleDetails = {
+  participant: { label: 'Participation', title: 'Certificate of Participation', contribution: 'has participated in' },
+  staff: { label: 'Event Staff', title: 'Event Staff Certificate', contribution: 'served on the event team at' },
+  mentor: { label: 'Track Mentor', title: 'Track Mentor Certificate', contribution: 'served as a track mentor at' }
+} as const
+
+export function certificateHeading(role: EventCertificateRole) {
+  return role === 'participant' ? 'Certificate of Participation' : 'Certificate of Appreciation'
+}
+
 export interface EventCertificate {
+  role: EventCertificateRole
   participantName: string
   eventName: string
   eventSlug: string
@@ -82,7 +96,7 @@ export function buildEventCertificateId(input: {
   city: string
   eventDateIso: string
   participantName: string
-  applicationId: string
+  recordId: string
 }) {
   const citySegment = toCertificateIdSegment(input.city, 3) || 'EVT'
   const eventDate = new Date(input.eventDateIso)
@@ -93,7 +107,7 @@ export function buildEventCertificateId(input: {
   const lastWord = nameWords[nameWords.length - 1] ?? ''
   const initials = nameWords.length > 1 ? toCertificateIdSegment(nameWords[0] ?? '', 1) : ''
   const nameSegment = toCertificateIdSegment(`${initials}${toCertificateIdSegment(lastWord, 11)}`, 12)
-    || toCertificateIdSegment(input.applicationId.replace(/-/g, ''), 6)
+    || toCertificateIdSegment(input.recordId.replace(/-/g, ''), 6)
 
   return `${eventCertificateTypeCodes[input.eventType]}-${citySegment}-${year}-${monthDay}-${nameSegment}`
 }
@@ -130,13 +144,13 @@ export function buildEventCertificatePath(eventSlug: string, userId: string) {
 }
 
 export function buildEventCertificateLinkedInAddToProfileUrl(
-  certificate: Pick<EventCertificate, 'eventName' | 'eventDateIso' | 'certificateId'>,
+  certificate: Pick<EventCertificate, 'role' | 'eventName' | 'eventDateIso' | 'certificateId'>,
   certificateUrl: string
 ) {
   const eventDate = new Date(certificate.eventDateIso)
   const params = new URLSearchParams({
     startTask: 'CERTIFICATION_NAME',
-    name: `Certificate of Participation - ${certificate.eventName}`,
+    name: `${certificateRoleDetails[certificate.role].title} - ${certificate.eventName}`,
     organizationName: 'Codex Community Events',
     issueYear: String(eventDate.getUTCFullYear()),
     issueMonth: String(eventDate.getUTCMonth() + 1),
@@ -151,8 +165,12 @@ export function buildEventCertificateVerificationText(certificateId: string) {
   return `This certificate is issued by the Codex Community Events Platform and can be verified here as certificate ${certificateId}.`
 }
 
-export function buildEventCertificateSummary(certificate: Pick<EventCertificate, 'participantName' | 'eventName' | 'eventDateLabel' | 'trackName' | 'placement' | 'prizes'>) {
-  const parts = [`${certificate.participantName} has participated in ${certificate.eventName} on ${certificate.eventDateLabel}.`]
+export function buildEventCertificateSummary(certificate: Pick<EventCertificate, 'role' | 'participantName' | 'eventName' | 'eventDateLabel' | 'trackName' | 'placement' | 'prizes'>) {
+  if (certificate.role === 'mentor' && certificate.trackName) {
+    return `${certificate.participantName} served as a track mentor for ${certificate.trackName} at ${certificate.eventName} on ${certificate.eventDateLabel}.`
+  }
+  const { contribution } = certificateRoleDetails[certificate.role]
+  const parts = [`${certificate.participantName} ${contribution} ${certificate.eventName} on ${certificate.eventDateLabel}.`]
 
   if (certificate.placement) {
     parts.push(`Finished ${formatEventCertificatePlacement(certificate.placement)}${certificate.prizes.length > 0 ? ` and won ${certificate.prizes.join(', ')}` : ''}.`)
