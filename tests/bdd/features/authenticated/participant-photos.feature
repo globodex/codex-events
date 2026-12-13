@@ -73,3 +73,20 @@ Feature: Participant photos
     When I let participants add photos to the gallery
     And I save the event in the builder
     Then the builder should still let participants add photos after a reload
+
+  @task-536
+  Scenario: Find my photos privately across the whole event gallery
+    Given event staff add the photo "other-event.png" to the gallery of "participant-photos-fixture-event"
+    And I open a long gallery with a group photo as a participant
+    When the camera is unavailable and I choose a selfie on this device
+    Then I see my possible matches from both photo lists without sending my selfie or results
+    And only my account in this event remembers my face
+    And I can stop a search and forget my face
+
+  @task-536
+  Scenario: Check my selfie before saving it
+    Given I open a long gallery with a group photo as a participant
+    When I choose pictures with no face or several faces
+    Then I can take a selfie instead and the camera stops
+    And I see an empty result when no photos match
+    And a failed search tells me when no previews could be checked

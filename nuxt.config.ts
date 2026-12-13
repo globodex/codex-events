@@ -158,6 +158,7 @@ export default defineNuxtConfig({
     optimizeDeps: {
       include: [
         '@internationalized/date',
+        '@vladmandic/face-api',
         '@vue/devtools-core',
         '@vue/devtools-kit',
         'lucide-vue-next',

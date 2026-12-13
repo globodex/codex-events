@@ -8,6 +8,8 @@ This document defines the canonical technology stack for the Codex event platfor
 - `shadcn-vue` for the component primitive layer
 - `Tailwind CSS` for the interface styling system
 - `Storybook` for local previews of the Vue component library
+- `@vladmandic/face-api` with the TensorFlow.js WebAssembly backend for participant-initiated face matching in the browser. Vite bundles the worker, models and runtime locally. The browser stores one reference per account and event in IndexedDB through `idb-keyval`.
+- `Permissions-Policy` allows same-origin camera access. The gallery requests video only when the participant chooses the camera. Microphone and geolocation access remain disabled.
 - `Zod` for validation and data contracts
 - `Drizzle ORM` for database schema management and queries
 - `Vitest` for unit and integration testing

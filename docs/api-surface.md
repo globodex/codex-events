@@ -433,6 +433,7 @@ Testing:
 
 Purpose:
 - Support a protected event gallery in the account-scoped workspace and a selected public subset on the public event detail page.
+- Participant face search reads the existing protected photo list without `view`, page by page, and the revisioned previews for those photos. "Photos of me" exists only in the browser. The service receives no selfie, face pattern, scores or list of matches. Opening a full photo or downloading it uses the usual gallery request.
 
 Operations:
 

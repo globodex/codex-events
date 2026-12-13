@@ -1,6 +1,6 @@
 {
-  "generatedAtIso": "2026-11-21T12:53:17.324Z",
-  "generatedAtLabel": "21 November 2026 at 12:53",
+  "generatedAtIso": "2026-12-13T12:15:31.873Z",
+  "generatedAtLabel": "13 December 2026 at 12:15",
   "notices": [
     {
       "homepageUrl": "https://github.com/antfu-collective/install-pkg#readme",
@@ -118,33 +118,9 @@
       "name": "@babel/code-frame",
       "noticeFileName": null,
       "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fcode-frame/v/7.29.7",
+      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fcode-frame/v/8.0.6",
       "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.7"
-    },
-    {
-      "homepageUrl": "https://babel.dev/docs/en/next/babel-code-frame",
-      "license": "MIT",
-      "licenseFileName": "LICENSE",
-      "licenseText": "MIT License\n\nCopyright (c) 2014-present Sebastian McKenzie and other contributors\n\nPermission is hereby granted, free of charge, to any person obtaining\na copy of this software and associated documentation files (the\n\"Software\"), to deal in the Software without restriction, including\nwithout limitation the rights to use, copy, modify, merge, publish,\ndistribute, sublicense, and/or sell copies of the Software, and to\npermit persons to whom the Software is furnished to do so, subject to\nthe following conditions:\n\nThe above copyright notice and this permission notice shall be\nincluded in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND,\nEXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF\nMERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND\nNONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE\nLIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION\nOF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION\nWITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
-      "name": "@babel/code-frame",
-      "noticeFileName": null,
-      "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fcode-frame/v/7.29.7",
-      "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.7"
-    },
-    {
-      "homepageUrl": "https://babel.dev/docs/en/next/babel-code-frame",
-      "license": "MIT",
-      "licenseFileName": "LICENSE",
-      "licenseText": "MIT License\n\nCopyright (c) 2014-present Sebastian McKenzie and other contributors\n\nPermission is hereby granted, free of charge, to any person obtaining\na copy of this software and associated documentation files (the\n\"Software\"), to deal in the Software without restriction, including\nwithout limitation the rights to use, copy, modify, merge, publish,\ndistribute, sublicense, and/or sell copies of the Software, and to\npermit persons to whom the Software is furnished to do so, subject to\nthe following conditions:\n\nThe above copyright notice and this permission notice shall be\nincluded in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND,\nEXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF\nMERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND\nNONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE\nLIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION\nOF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION\nWITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
-      "name": "@babel/code-frame",
-      "noticeFileName": null,
-      "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fcode-frame/v/7.29.7",
-      "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.7"
+      "version": "8.0.6"
     },
     {
       "homepageUrl": "https://babel.dev/docs/en/next/babel-code-frame",
@@ -658,9 +634,9 @@
       "name": "@babel/helper-string-parser",
       "noticeFileName": null,
       "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-string-parser/v/7.29.15",
+      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-string-parser/v/8.1.3",
       "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.15"
+      "version": "8.1.3"
     },
     {
       "homepageUrl": "https://babel.dev/docs/en/next/babel-helper-string-parser",
@@ -670,9 +646,9 @@
       "name": "@babel/helper-string-parser",
       "noticeFileName": null,
       "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-string-parser/v/7.29.15",
+      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-string-parser/v/8.1.3",
       "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.15"
+      "version": "8.1.3"
     },
     {
       "homepageUrl": "https://babel.dev/docs/en/next/babel-helper-string-parser",
@@ -682,9 +658,9 @@
       "name": "@babel/helper-string-parser",
       "noticeFileName": null,
       "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-string-parser/v/7.29.15",
+      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-string-parser/v/8.1.3",
       "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.15"
+      "version": "8.1.3"
     },
     {
       "homepageUrl": "https://babel.dev/docs/en/next/babel-helper-string-parser",
@@ -694,9 +670,9 @@
       "name": "@babel/helper-string-parser",
       "noticeFileName": null,
       "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-string-parser/v/7.29.15",
+      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-string-parser/v/8.1.3",
       "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.15"
+      "version": "8.1.3"
     },
     {
       "homepageUrl": "https://babel.dev/docs/en/next/babel-helper-string-parser",
@@ -706,9 +682,9 @@
       "name": "@babel/helper-string-parser",
       "noticeFileName": null,
       "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-string-parser/v/7.29.15",
+      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-string-parser/v/8.1.3",
       "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.15"
+      "version": "8.1.3"
     },
     {
       "homepageUrl": "https://babel.dev/docs/en/next/babel-helper-string-parser",
@@ -718,9 +694,9 @@
       "name": "@babel/helper-string-parser",
       "noticeFileName": null,
       "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-string-parser/v/7.29.15",
+      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-string-parser/v/8.1.3",
       "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.15"
+      "version": "8.1.3"
     },
     {
       "homepageUrl": "https://babel.dev/docs/en/next/babel-helper-string-parser",
@@ -730,9 +706,9 @@
       "name": "@babel/helper-string-parser",
       "noticeFileName": null,
       "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-string-parser/v/7.29.15",
+      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-string-parser/v/8.1.3",
       "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.15"
+      "version": "8.1.3"
     },
     {
       "homepageUrl": "https://babel.dev/docs/en/next/babel-helper-string-parser",
@@ -862,9 +838,9 @@
       "name": "@babel/helper-validator-identifier",
       "noticeFileName": null,
       "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-validator-identifier/v/7.29.7",
+      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-validator-identifier/v/8.0.6",
       "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.7"
+      "version": "8.0.6"
     },
     {
       "homepageUrl": null,
@@ -874,9 +850,9 @@
       "name": "@babel/helper-validator-identifier",
       "noticeFileName": null,
       "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-validator-identifier/v/7.29.7",
+      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-validator-identifier/v/8.0.6",
       "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.7"
+      "version": "8.0.6"
     },
     {
       "homepageUrl": null,
@@ -886,9 +862,9 @@
       "name": "@babel/helper-validator-identifier",
       "noticeFileName": null,
       "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-validator-identifier/v/7.29.7",
+      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-validator-identifier/v/8.0.6",
       "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.7"
+      "version": "8.0.6"
     },
     {
       "homepageUrl": null,
@@ -898,9 +874,9 @@
       "name": "@babel/helper-validator-identifier",
       "noticeFileName": null,
       "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-validator-identifier/v/7.29.7",
+      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-validator-identifier/v/8.0.6",
       "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.7"
+      "version": "8.0.6"
     },
     {
       "homepageUrl": null,
@@ -910,9 +886,9 @@
       "name": "@babel/helper-validator-identifier",
       "noticeFileName": null,
       "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-validator-identifier/v/7.29.7",
+      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-validator-identifier/v/8.0.6",
       "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.7"
+      "version": "8.0.6"
     },
     {
       "homepageUrl": null,
@@ -922,9 +898,9 @@
       "name": "@babel/helper-validator-identifier",
       "noticeFileName": null,
       "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-validator-identifier/v/7.29.7",
+      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-validator-identifier/v/8.0.6",
       "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.7"
+      "version": "8.0.6"
     },
     {
       "homepageUrl": null,
@@ -934,9 +910,9 @@
       "name": "@babel/helper-validator-identifier",
       "noticeFileName": null,
       "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-validator-identifier/v/7.29.7",
+      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-validator-identifier/v/8.0.6",
       "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.7"
+      "version": "8.0.6"
     },
     {
       "homepageUrl": null,
@@ -946,9 +922,9 @@
       "name": "@babel/helper-validator-identifier",
       "noticeFileName": null,
       "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-validator-identifier/v/7.29.7",
+      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-validator-identifier/v/8.0.6",
       "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.7"
+      "version": "8.0.6"
     },
     {
       "homepageUrl": null,
@@ -958,45 +934,9 @@
       "name": "@babel/helper-validator-identifier",
       "noticeFileName": null,
       "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-validator-identifier/v/7.29.7",
+      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-validator-identifier/v/8.0.6",
       "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.7"
-    },
-    {
-      "homepageUrl": null,
-      "license": "MIT",
-      "licenseFileName": "LICENSE",
-      "licenseText": "MIT License\n\nCopyright (c) 2014-present Sebastian McKenzie and other contributors\n\nPermission is hereby granted, free of charge, to any person obtaining\na copy of this software and associated documentation files (the\n\"Software\"), to deal in the Software without restriction, including\nwithout limitation the rights to use, copy, modify, merge, publish,\ndistribute, sublicense, and/or sell copies of the Software, and to\npermit persons to whom the Software is furnished to do so, subject to\nthe following conditions:\n\nThe above copyright notice and this permission notice shall be\nincluded in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND,\nEXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF\nMERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND\nNONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE\nLIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION\nOF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION\nWITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
-      "name": "@babel/helper-validator-identifier",
-      "noticeFileName": null,
-      "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-validator-identifier/v/7.29.7",
-      "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.7"
-    },
-    {
-      "homepageUrl": null,
-      "license": "MIT",
-      "licenseFileName": "LICENSE",
-      "licenseText": "MIT License\n\nCopyright (c) 2014-present Sebastian McKenzie and other contributors\n\nPermission is hereby granted, free of charge, to any person obtaining\na copy of this software and associated documentation files (the\n\"Software\"), to deal in the Software without restriction, including\nwithout limitation the rights to use, copy, modify, merge, publish,\ndistribute, sublicense, and/or sell copies of the Software, and to\npermit persons to whom the Software is furnished to do so, subject to\nthe following conditions:\n\nThe above copyright notice and this permission notice shall be\nincluded in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND,\nEXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF\nMERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND\nNONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE\nLIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION\nOF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION\nWITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
-      "name": "@babel/helper-validator-identifier",
-      "noticeFileName": null,
-      "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-validator-identifier/v/7.29.7",
-      "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.7"
-    },
-    {
-      "homepageUrl": null,
-      "license": "MIT",
-      "licenseFileName": "LICENSE",
-      "licenseText": "MIT License\n\nCopyright (c) 2014-present Sebastian McKenzie and other contributors\n\nPermission is hereby granted, free of charge, to any person obtaining\na copy of this software and associated documentation files (the\n\"Software\"), to deal in the Software without restriction, including\nwithout limitation the rights to use, copy, modify, merge, publish,\ndistribute, sublicense, and/or sell copies of the Software, and to\npermit persons to whom the Software is furnished to do so, subject to\nthe following conditions:\n\nThe above copyright notice and this permission notice shall be\nincluded in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND,\nEXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF\nMERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND\nNONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE\nLIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION\nOF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION\nWITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
-      "name": "@babel/helper-validator-identifier",
-      "noticeFileName": null,
-      "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Fhelper-validator-identifier/v/7.29.7",
-      "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.7"
+      "version": "8.0.6"
     },
     {
       "homepageUrl": null,
@@ -1450,9 +1390,9 @@
       "name": "@babel/types",
       "noticeFileName": null,
       "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Ftypes/v/7.29.15",
+      "registryUrl": "https://www.npmjs.com/package/%40babel%2Ftypes/v/8.1.3",
       "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.15"
+      "version": "8.1.3"
     },
     {
       "homepageUrl": "https://babel.dev/docs/en/next/babel-types",
@@ -1462,9 +1402,9 @@
       "name": "@babel/types",
       "noticeFileName": null,
       "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Ftypes/v/7.29.15",
+      "registryUrl": "https://www.npmjs.com/package/%40babel%2Ftypes/v/8.1.3",
       "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.15"
+      "version": "8.1.3"
     },
     {
       "homepageUrl": "https://babel.dev/docs/en/next/babel-types",
@@ -1474,9 +1414,9 @@
       "name": "@babel/types",
       "noticeFileName": null,
       "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Ftypes/v/7.29.15",
+      "registryUrl": "https://www.npmjs.com/package/%40babel%2Ftypes/v/8.1.3",
       "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.15"
+      "version": "8.1.3"
     },
     {
       "homepageUrl": "https://babel.dev/docs/en/next/babel-types",
@@ -1486,9 +1426,9 @@
       "name": "@babel/types",
       "noticeFileName": null,
       "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Ftypes/v/7.29.15",
+      "registryUrl": "https://www.npmjs.com/package/%40babel%2Ftypes/v/8.1.3",
       "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.15"
+      "version": "8.1.3"
     },
     {
       "homepageUrl": "https://babel.dev/docs/en/next/babel-types",
@@ -1498,9 +1438,9 @@
       "name": "@babel/types",
       "noticeFileName": null,
       "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Ftypes/v/7.29.15",
+      "registryUrl": "https://www.npmjs.com/package/%40babel%2Ftypes/v/8.1.3",
       "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.15"
+      "version": "8.1.3"
     },
     {
       "homepageUrl": "https://babel.dev/docs/en/next/babel-types",
@@ -1510,9 +1450,9 @@
       "name": "@babel/types",
       "noticeFileName": null,
       "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Ftypes/v/7.29.15",
+      "registryUrl": "https://www.npmjs.com/package/%40babel%2Ftypes/v/8.1.3",
       "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.15"
+      "version": "8.1.3"
     },
     {
       "homepageUrl": "https://babel.dev/docs/en/next/babel-types",
@@ -1522,9 +1462,9 @@
       "name": "@babel/types",
       "noticeFileName": null,
       "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/%40babel%2Ftypes/v/7.29.15",
+      "registryUrl": "https://www.npmjs.com/package/%40babel%2Ftypes/v/8.1.3",
       "repositoryUrl": "https://github.com/babel/babel",
-      "version": "7.29.15"
+      "version": "8.1.3"
     },
     {
       "homepageUrl": "https://babel.dev/docs/en/next/babel-types",
@@ -3352,6 +3292,30 @@
     },
     {
       "homepageUrl": null,
+      "license": "Apache-2.0",
+      "licenseFileName": null,
+      "licenseText": null,
+      "name": "@tensorflow/tfjs-backend-cpu",
+      "noticeFileName": null,
+      "noticeText": null,
+      "registryUrl": "https://www.npmjs.com/package/%40tensorflow%2Ftfjs-backend-cpu/v/4.22.0",
+      "repositoryUrl": "https://github.com/tensorflow/tfjs",
+      "version": "4.22.0"
+    },
+    {
+      "homepageUrl": null,
+      "license": "Apache-2.0",
+      "licenseFileName": null,
+      "licenseText": null,
+      "name": "@tensorflow/tfjs-backend-wasm",
+      "noticeFileName": null,
+      "noticeText": null,
+      "registryUrl": "https://www.npmjs.com/package/%40tensorflow%2Ftfjs-backend-wasm/v/4.22.0",
+      "repositoryUrl": "https://github.com/tensorflow/tfjs",
+      "version": "4.22.0"
+    },
+    {
+      "homepageUrl": null,
       "license": "MIT",
       "licenseFileName": null,
       "licenseText": null,
@@ -3361,6 +3325,18 @@
       "registryUrl": "https://www.npmjs.com/package/%40tybys%2Fwasm-util/v/0.10.3",
       "repositoryUrl": "https://github.com/toyobayashi/wasm-util",
       "version": "0.10.3"
+    },
+    {
+      "homepageUrl": null,
+      "license": "MIT",
+      "licenseFileName": "LICENSE",
+      "licenseText": "MIT License\r\n\r\n    Copyright (c) Microsoft Corporation. All rights reserved.\r\n\r\n    Permission is hereby granted, free of charge, to any person obtaining a copy\r\n    of this software and associated documentation files (the \"Software\"), to deal\r\n    in the Software without restriction, including without limitation the rights\r\n    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell\r\n    copies of the Software, and to permit persons to whom the Software is\r\n    furnished to do so, subject to the following conditions:\r\n\r\n    The above copyright notice and this permission notice shall be included in all\r\n    copies or substantial portions of the Software.\r\n\r\n    THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\r\n    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\r\n    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\r\n    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\r\n    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\r\n    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\r\n    SOFTWARE",
+      "name": "@types/emscripten",
+      "noticeFileName": null,
+      "noticeText": null,
+      "registryUrl": "https://www.npmjs.com/package/%40types%2Femscripten/v/0.0.34",
+      "repositoryUrl": "https://github.com/DefinitelyTyped/DefinitelyTyped",
+      "version": "0.0.34"
     },
     {
       "homepageUrl": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/estree",
@@ -3469,6 +3445,18 @@
       "registryUrl": "https://www.npmjs.com/package/%40types%2Fresolve/v/1.20.2",
       "repositoryUrl": "https://github.com/DefinitelyTyped/DefinitelyTyped",
       "version": "1.20.2"
+    },
+    {
+      "homepageUrl": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/seedrandom",
+      "license": "MIT",
+      "licenseFileName": "LICENSE",
+      "licenseText": "MIT License\n\n    Copyright (c) Microsoft Corporation.\n\n    Permission is hereby granted, free of charge, to any person obtaining a copy\n    of this software and associated documentation files (the \"Software\"), to deal\n    in the Software without restriction, including without limitation the rights\n    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell\n    copies of the Software, and to permit persons to whom the Software is\n    furnished to do so, subject to the following conditions:\n\n    The above copyright notice and this permission notice shall be included in all\n    copies or substantial portions of the Software.\n\n    THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\n    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\n    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\n    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\n    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n    SOFTWARE",
+      "name": "@types/seedrandom",
+      "noticeFileName": null,
+      "noticeText": null,
+      "registryUrl": "https://www.npmjs.com/package/%40types%2Fseedrandom/v/2.4.34",
+      "repositoryUrl": "https://github.com/DefinitelyTyped/DefinitelyTyped",
+      "version": "2.4.34"
     },
     {
       "homepageUrl": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/web-bluetooth",
@@ -3589,6 +3577,18 @@
       "registryUrl": "https://www.npmjs.com/package/%40vitejs%2Fplugin-vue-jsx/v/5.1.6",
       "repositoryUrl": "https://github.com/vitejs/vite-plugin-vue",
       "version": "5.1.6"
+    },
+    {
+      "homepageUrl": "https://vladmandic.github.io/face-api/demo/webcam.html",
+      "license": "MIT",
+      "licenseFileName": "LICENSE",
+      "licenseText": "MIT License\n\nCopyright (c) Vladimir Mandic\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
+      "name": "@vladmandic/face-api",
+      "noticeFileName": null,
+      "noticeText": null,
+      "registryUrl": "https://www.npmjs.com/package/%40vladmandic%2Fface-api/v/1.7.15",
+      "repositoryUrl": "https://github.com/vladmandic/face-api",
+      "version": "1.7.15"
     },
     {
       "homepageUrl": "https://vue-macros.dev",
@@ -3937,6 +3937,18 @@
       "registryUrl": "https://www.npmjs.com/package/abort-controller/v/3.0.0",
       "repositoryUrl": "https://github.com/mysticatea/abort-controller",
       "version": "3.0.0"
+    },
+    {
+      "homepageUrl": "https://github.com/acornjs/acorn",
+      "license": "MIT",
+      "licenseFileName": "LICENSE",
+      "licenseText": "MIT License\n\nCopyright (C) 2012-2022 by various contributors (see AUTHORS)\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in\nall copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN\nTHE SOFTWARE.",
+      "name": "acorn",
+      "noticeFileName": null,
+      "noticeText": null,
+      "registryUrl": "https://www.npmjs.com/package/acorn/v/8.16.0",
+      "repositoryUrl": "https://github.com/acornjs/acorn",
+      "version": "8.16.0"
     },
     {
       "homepageUrl": "https://github.com/acornjs/acorn",
@@ -6447,6 +6459,18 @@
       "version": "5.0.0"
     },
     {
+      "homepageUrl": "https://github.com/jakearchibald/idb-keyval#readme",
+      "license": "Apache-2.0",
+      "licenseFileName": "LICENCE",
+      "licenseText": "Copyright 2016, Jake Archibald\n\nLicensed under the Apache License, Version 2.0 (the \"License\");\nyou may not use this file except in compliance with the License.\nYou may obtain a copy of the License at\n\n    http://www.apache.org/licenses/LICENSE-2.0\n\nUnless required by applicable law or agreed to in writing, software\ndistributed under the License is distributed on an \"AS IS\" BASIS,\nWITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\nSee the License for the specific language governing permissions and\nlimitations under the License.",
+      "name": "idb-keyval",
+      "noticeFileName": null,
+      "noticeText": null,
+      "registryUrl": "https://www.npmjs.com/package/idb-keyval/v/6.2.2",
+      "repositoryUrl": "https://github.com/jakearchibald/idb-keyval",
+      "version": "6.2.2"
+    },
+    {
       "homepageUrl": null,
       "license": "BSD-3-Clause",
       "licenseFileName": "LICENSE",
@@ -6939,42 +6963,6 @@
       "version": "4.0.0"
     },
     {
-      "homepageUrl": null,
-      "license": "MIT",
-      "licenseFileName": "LICENSE",
-      "licenseText": "The MIT License (MIT)\n\nCopyright (c) 2014, 2015, 2016, 2017, 2018 Simon Lydell\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in\nall copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN\nTHE SOFTWARE.",
-      "name": "js-tokens",
-      "noticeFileName": null,
-      "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/js-tokens/v/4.0.0",
-      "repositoryUrl": "lydell/js-tokens",
-      "version": "4.0.0"
-    },
-    {
-      "homepageUrl": null,
-      "license": "MIT",
-      "licenseFileName": "LICENSE",
-      "licenseText": "The MIT License (MIT)\n\nCopyright (c) 2014, 2015, 2016, 2017, 2018 Simon Lydell\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in\nall copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN\nTHE SOFTWARE.",
-      "name": "js-tokens",
-      "noticeFileName": null,
-      "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/js-tokens/v/4.0.0",
-      "repositoryUrl": "lydell/js-tokens",
-      "version": "4.0.0"
-    },
-    {
-      "homepageUrl": null,
-      "license": "MIT",
-      "licenseFileName": "LICENSE",
-      "licenseText": "The MIT License (MIT)\n\nCopyright (c) 2014, 2015, 2016, 2017, 2018 Simon Lydell\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in\nall copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN\nTHE SOFTWARE.",
-      "name": "js-tokens",
-      "noticeFileName": null,
-      "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/js-tokens/v/4.0.0",
-      "repositoryUrl": "lydell/js-tokens",
-      "version": "4.0.0"
-    },
-    {
       "homepageUrl": "https://mths.be/jsesc",
       "license": "MIT",
       "licenseFileName": null,
@@ -7201,6 +7189,18 @@
       "registryUrl": "https://www.npmjs.com/package/local-pkg/v/2.0.0",
       "repositoryUrl": "https://github.com/antfu-collective/local-pkg",
       "version": "2.0.0"
+    },
+    {
+      "homepageUrl": null,
+      "license": "BlueOak-1.0.0",
+      "licenseFileName": "LICENSE.md",
+      "licenseText": "# Blue Oak Model License\n\nVersion 1.0.0\n\n## Purpose\n\nThis license gives everyone as much permission to work with\nthis software as possible, while protecting contributors\nfrom liability.\n\n## Acceptance\n\nIn order to receive this license, you must agree to its\nrules.  The rules of this license are both obligations\nunder that agreement and conditions to your license.\nYou must not do anything with this software that triggers\na rule that you cannot or will not follow.\n\n## Copyright\n\nEach contributor licenses you to do everything with this\nsoftware that would otherwise infringe that contributor's\ncopyright in it.\n\n## Notices\n\nYou must ensure that everyone who gets a copy of\nany part of this software from you, with or without\nchanges, also gets the text of this license or a link to\n<https://blueoakcouncil.org/license/1.0.0>.\n\n## Excuse\n\nIf anyone notifies you in writing that you have not\ncomplied with [Notices](#notices), you can keep your\nlicense by taking all practical steps to comply within 30\ndays after the notice.  If you do not do so, your license\nends immediately.\n\n## Patent\n\nEach contributor licenses you to do everything with this\nsoftware that would otherwise infringe any patent claims\nthey can license or become able to license.\n\n## Reliability\n\nNo contributor can revoke this license.\n\n## No Liability\n\n***As far as the law allows, this software comes as is,\nwithout any warranty or condition, and no contributor\nwill be liable to anyone for any damages related to this\nsoftware or this license, under any kind of legal claim.***",
+      "name": "lru-cache",
+      "noticeFileName": null,
+      "noticeText": null,
+      "registryUrl": "https://www.npmjs.com/package/lru-cache/v/11.5.3",
+      "repositoryUrl": "ssh://git@github.com/isaacs/node-lru-cache",
+      "version": "11.5.3"
     },
     {
       "homepageUrl": null,
@@ -8967,6 +8967,18 @@
       "version": "1.3.0"
     },
     {
+      "homepageUrl": "http://davidbau.com/archives/2010/01/30/random_seeds_coded_hints_and_quintillions.html",
+      "license": "MIT",
+      "licenseFileName": null,
+      "licenseText": null,
+      "name": "seedrandom",
+      "noticeFileName": null,
+      "noticeText": null,
+      "registryUrl": "https://www.npmjs.com/package/seedrandom/v/3.0.5",
+      "repositoryUrl": "https://github.com/davidbau/seedrandom",
+      "version": "3.0.5"
+    },
+    {
       "homepageUrl": null,
       "license": "ISC",
       "licenseFileName": "LICENSE",
@@ -10114,9 +10126,81 @@
       "name": "unplugin",
       "noticeFileName": null,
       "noticeText": null,
-      "registryUrl": "https://www.npmjs.com/package/unplugin/v/2.3.11",
+      "registryUrl": "https://www.npmjs.com/package/unplugin/v/3.7.0",
       "repositoryUrl": "https://github.com/unjs/unplugin",
-      "version": "2.3.11"
+      "version": "3.7.0"
+    },
+    {
+      "homepageUrl": "https://unplugin.unjs.io",
+      "license": "MIT",
+      "licenseFileName": "LICENSE",
+      "licenseText": "MIT License\n\nCopyright (c) 2021-PRESENT Nuxt Contrib\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
+      "name": "unplugin",
+      "noticeFileName": null,
+      "noticeText": null,
+      "registryUrl": "https://www.npmjs.com/package/unplugin/v/3.7.0",
+      "repositoryUrl": "https://github.com/unjs/unplugin",
+      "version": "3.7.0"
+    },
+    {
+      "homepageUrl": "https://unplugin.unjs.io",
+      "license": "MIT",
+      "licenseFileName": "LICENSE",
+      "licenseText": "MIT License\n\nCopyright (c) 2021-PRESENT Nuxt Contrib\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
+      "name": "unplugin",
+      "noticeFileName": null,
+      "noticeText": null,
+      "registryUrl": "https://www.npmjs.com/package/unplugin/v/3.7.0",
+      "repositoryUrl": "https://github.com/unjs/unplugin",
+      "version": "3.7.0"
+    },
+    {
+      "homepageUrl": "https://unplugin.unjs.io",
+      "license": "MIT",
+      "licenseFileName": "LICENSE",
+      "licenseText": "MIT License\n\nCopyright (c) 2021-PRESENT Nuxt Contrib\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
+      "name": "unplugin",
+      "noticeFileName": null,
+      "noticeText": null,
+      "registryUrl": "https://www.npmjs.com/package/unplugin/v/3.7.0",
+      "repositoryUrl": "https://github.com/unjs/unplugin",
+      "version": "3.7.0"
+    },
+    {
+      "homepageUrl": "https://unplugin.unjs.io",
+      "license": "MIT",
+      "licenseFileName": "LICENSE",
+      "licenseText": "MIT License\n\nCopyright (c) 2021-PRESENT Nuxt Contrib\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
+      "name": "unplugin",
+      "noticeFileName": null,
+      "noticeText": null,
+      "registryUrl": "https://www.npmjs.com/package/unplugin/v/3.7.0",
+      "repositoryUrl": "https://github.com/unjs/unplugin",
+      "version": "3.7.0"
+    },
+    {
+      "homepageUrl": "https://unplugin.unjs.io",
+      "license": "MIT",
+      "licenseFileName": "LICENSE",
+      "licenseText": "MIT License\n\nCopyright (c) 2021-PRESENT Nuxt Contrib\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
+      "name": "unplugin",
+      "noticeFileName": null,
+      "noticeText": null,
+      "registryUrl": "https://www.npmjs.com/package/unplugin/v/3.7.0",
+      "repositoryUrl": "https://github.com/unjs/unplugin",
+      "version": "3.7.0"
+    },
+    {
+      "homepageUrl": "https://unplugin.unjs.io",
+      "license": "MIT",
+      "licenseFileName": "LICENSE",
+      "licenseText": "MIT License\n\nCopyright (c) 2021-PRESENT Nuxt Contrib\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
+      "name": "unplugin",
+      "noticeFileName": null,
+      "noticeText": null,
+      "registryUrl": "https://www.npmjs.com/package/unplugin/v/3.7.0",
+      "repositoryUrl": "https://github.com/unjs/unplugin",
+      "version": "3.7.0"
     },
     {
       "homepageUrl": "https://unplugin.unjs.io",

@@ -399,7 +399,7 @@ watch(() => props.photos.length, (_photoCount, formerPhotoCount) => {
       />
 
       <div
-        v-if="showPhotos && showFilterControls"
+        v-if="showPhotos && (showFilterControls || $slots.filters)"
         class="flex flex-col gap-4"
       >
         <div class="flex min-w-0 flex-wrap items-center gap-2">
@@ -412,6 +412,7 @@ watch(() => props.photos.length, (_photoCount, formerPhotoCount) => {
           >
             {{ option.label }}
           </AppFilterButton>
+          <slot name="filters" />
         </div>
       </div>
 
@@ -427,8 +428,12 @@ watch(() => props.photos.length, (_photoCount, formerPhotoCount) => {
       </div>
 
       <template v-else-if="showPhotos">
+        <slot
+          v-if="photos.length === 0 && $slots.empty"
+          name="empty"
+        />
         <div
-          v-if="photos.length === 0"
+          v-else-if="photos.length === 0"
           class="rounded-2xl border border-dashed px-6 py-10 text-center transition-colors dark:border-white/[0.08]"
           :class="canUseEmptyUploadTarget
             ? [

@@ -1,5 +1,6 @@
-import type { Browser, Locator, Page } from '@playwright/test'
+import type { Browser, Locator, Page, Request } from '@playwright/test'
 
+import { readFileSync } from 'node:fs'
 import { devices, expect } from '@playwright/test'
 import { createBdd } from 'playwright-bdd'
 
@@ -361,4 +362,150 @@ Then('a participant should see {int} photo column(s) in the gallery of {string} 
 // Event staff have a line of controls under every picture, which needs the width of a phone.
 Then('event staff should see {int} photo column(s) in the gallery of {string} on a phone', async ({ browser }, columnCount: number, eventSlug: string) => {
   expect(await countPhotoColumnsOnPhone(browser, eventStaffPersona, eventSlug)).toBe(columnCount)
+})
+
+// Use the dependency’s demo photos for the real browser model. No test accounts supply a face.
+const galleryPath = '/account/events/gallery-pages-fixture-event?tab=gallery'
+const galleryImage = '**/photos/photo_gallery_pages_*/image?*'
+const groupPhoto = 'node_modules/@vladmandic/face-api/demo/sample1.jpg'
+const otherPhoto = 'node_modules/@vladmandic/face-api/demo/sample2.jpg'
+
+async function selfie(page: Page) {
+  const crop = await page.evaluate(async (source) => {
+    const image = new Image()
+    image.src = 'data:image/jpeg;base64,' + source
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 400
+    canvas.getContext('2d')!.drawImage(image, 298, 265, 400, 400, 0, 0, 400, 400)
+    return canvas.toDataURL('image/jpeg', 0.9).split(',')[1]!
+  }, readFileSync(groupPhoto, 'base64'))
+  return { name: 'private-selfie.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(crop, 'base64') }
+}
+
+Given('I open a long gallery with a group photo as a participant', async ({ page }) => {
+  await page.route(galleryImage, (route) => {
+    const url = route.request().url()
+    if (/_(130|participant)\/image/.test(url)) return route.fulfill({ path: groupPhoto })
+    if (url.includes('_001/image')) return route.fulfill({ path: otherPhoto })
+    return route.fulfill({ contentType: 'image/png', body: png })
+  })
+  await signInAs('regular_user', page)
+  const response = await page.goto(galleryPath)
+  expect(response?.headers()['permissions-policy']).toBe('camera=(self), microphone=(), geolocation=()')
+  await gallery(page).getByRole('button', { name: 'Find me in photos' }).click()
+})
+
+When('the camera is unavailable and I choose a selfie on this device', async ({ page }) => {
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      throw new DOMException('Denied', 'NotAllowedError')
+    }
+  })
+  await gallery(page).getByRole('button', { name: 'Use camera' }).click()
+  await expect(gallery(page).getByRole('alert')).toContainText('camera access')
+  const picker = page.waitForEvent('filechooser')
+  await gallery(page).getByRole('button', { name: 'Choose photo' }).click()
+  await (await picker).setFiles(await selfie(page))
+})
+
+Then('I see my possible matches from both photo lists without sending my selfie or results', async ({ page }) => {
+  const requests: Request[] = []
+  const record = (request: Request) => requests.push(request)
+  page.on('request', record)
+  await gallery(page).getByRole('button', { name: 'Save and search' }).click()
+  await expect(gallery(page).getByText(/Possible matches/)).toBeVisible({ timeout: 20_000 })
+  await expect(listedPhotos(page)).toHaveCount(2)
+  await expect(photoLink(listedPhotos(page).first())).toHaveAttribute('data-photoswipe-photo', 'photo_gallery_pages_130')
+  await expect(photoLink(listedPhotos(page).last())).toHaveAttribute('data-photoswipe-photo', 'photo_gallery_pages_participant')
+  await expect(listedPhotos(page).first().getByRole('img')).toHaveAttribute('src', /^blob:/)
+  page.off('request', record)
+  const reads = requests.filter(r => r.url().startsWith('http'))
+  expect(reads.every(r => r.method() === 'GET' && new URL(r.url()).origin === getBaseUrl())).toBe(true)
+  const api = reads.map(r => r.url()).filter(url => url.includes('/api/') && !url.includes('/_nuxt_icon/'))
+  expect(api.filter(url => url.includes('/photos?page='))).toHaveLength(2)
+  expect(api.filter(url => url.endsWith('/image?variant=preview&v=1'))).toHaveLength(131)
+  expect(api).toHaveLength(133)
+  await photoLink(listedPhotos(page).first()).click()
+  await expect(page.locator('.pswp__counter')).toHaveText('1 / 2')
+  await page.keyboard.press('Escape')
+})
+
+Then('only my account in this event remembers my face', async ({ page }) => {
+  await page.goto('/account/events/participant-photos-fixture-event?tab=gallery')
+  await expect(gallery(page).getByRole('button', { name: 'Find me in photos' })).toBeVisible()
+  await signInAs('event_admin', page)
+  await page.goto(galleryPath)
+  await expect(gallery(page).getByRole('button', { name: 'Find me in photos' })).toBeVisible()
+  await signInAs('judge', page)
+  await page.reload()
+  await expect(gallery(page).getByRole('button', { name: 'Add photos' })).toBeVisible()
+  await expect(gallery(page).getByRole('button', { name: /Find me in photos|Photos of me/ })).toHaveCount(0)
+  await signInAs('regular_user', page)
+  await page.reload()
+  await expect(gallery(page).getByRole('button', { name: 'Photos of me' })).toHaveAttribute('aria-pressed', 'false')
+})
+
+Then('I can stop a search and forget my face', async ({ page }) => {
+  const held = await holdBrowserGet(page, '**/photos?page=1&page_size=100')
+  await gallery(page).getByRole('button', { name: 'Photos of me' }).click()
+  const route = await held.first
+  await gallery(page).getByRole('button', { name: 'Stop search' }).click()
+  await route.abort()
+  await expect(photoListButton(page, 'All photos')).toHaveAttribute('aria-pressed', 'true')
+  await gallery(page).getByRole('button', { name: 'Forget my face' }).click()
+  await expect(gallery(page).getByRole('button', { name: 'Find me in photos' })).toBeVisible()
+  await page.reload()
+  await expect(gallery(page).getByRole('button', { name: 'Find me in photos' })).toBeVisible()
+})
+
+When('I choose pictures with no face or several faces', async ({ page }) => {
+  for (const [file, problem] of [[photoFile('blank.png'), /clear face/], [groupPhoto, /more than one face/]] as const) {
+    await gallery(page).getByLabel('Choose a selfie').setInputFiles(file)
+    await gallery(page).getByRole('button', { name: 'Save and search' }).click()
+    await expect(gallery(page).getByRole('alert')).toHaveText(problem, { timeout: 10_000 })
+    await expect(gallery(page).getByRole('button', { name: 'Forget my face' })).toHaveCount(0)
+  }
+})
+
+Then('I can take a selfie instead and the camera stops', async ({ page }) => {
+  await page.evaluate(async (source) => {
+    const image = new Image()
+    image.src = 'data:image/jpeg;base64,' + source
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 400
+    navigator.mediaDevices.getUserMedia = async () => {
+      const stream = canvas.captureStream(10)
+      function draw() {
+        if (!stream.active) return
+        canvas.getContext('2d')!.drawImage(image, 0, 0)
+        requestAnimationFrame(draw)
+      }
+      draw()
+      return stream
+    }
+  }, (await selfie(page)).buffer.toString('base64'))
+  await gallery(page).getByRole('button', { name: 'Use camera' }).click()
+  const capture = gallery(page).getByRole('button', { name: 'Take selfie' })
+  await expect(capture).toBeEnabled()
+  const track = await gallery(page).locator('video').evaluateHandle(video => (video.srcObject as MediaStream).getVideoTracks()[0]!)
+  await capture.click()
+  await expect(gallery(page).getByRole('img', { name: 'Your selected selfie' })).toBeVisible()
+  expect(await track.evaluate(camera => camera.readyState)).toBe('ended')
+})
+
+Then('I see an empty result when no photos match', async ({ page }) => {
+  await page.route('**/photos/photo_gallery_pages_13*/image?*', route => route.fulfill({ path: otherPhoto }))
+  await page.route('**/photos/photo_gallery_pages_participant/image?*', route => route.fulfill({ path: otherPhoto }))
+  await gallery(page).getByRole('button', { name: 'Save and search' }).click()
+  await expect(gallery(page).getByText(/No likely matches/)).toBeVisible({ timeout: 20_000 })
+  await expect(listedPhotos(page)).toHaveCount(0)
+})
+
+Then('a failed search tells me when no previews could be checked', async ({ page }) => {
+  await page.route(galleryImage, route => route.fulfill({ status: 404 }))
+  await gallery(page).getByRole('button', { name: 'Search again' }).click()
+  await expect(gallery(page).getByRole('alert')).toContainText('Couldn’t open any photo previews', { timeout: 10_000 })
+  await expect(gallery(page).getByText(/No likely matches/)).toHaveCount(0)
 })

@@ -291,6 +291,7 @@ No other actor receives challenge content. This includes a user with a submitted
 | Action | Approved User | Staff | Judge | Event Admin | Platform Admin |
 | --- | --- | --- | --- | --- | --- |
 | View event photo gallery in the account workspace | Yes, without hidden photos | Yes | Yes | Yes | Yes |
+| Find my photos on this device | Yes, for photos the participant can view | No | No | No | No |
 | Upload event gallery photos as the event team | No | Yes | Yes | Yes | Yes |
 | Add participant photos to the event gallery | Yes, in an event that allows participant photos, after finishing the check-in flow, up to 20 photos | No | No | No | No |
 | Update event gallery highlights | No | Yes | Yes | Yes | Yes |

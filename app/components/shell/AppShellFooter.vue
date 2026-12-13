@@ -23,7 +23,7 @@ const footerOffsetClass = computed(() =>
   >
     <AppContainer class="flex flex-col items-center gap-3 pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] text-center text-sm text-neutral-900 dark:text-[#E5E5E5] sm:flex-row sm:items-center sm:justify-between sm:py-6 sm:text-left">
       <p class="text-xs text-neutral-600 dark:text-[#A3A3A3]">
-        We use only strictly necessary cookies and local storage for authentication, security, and site preferences.
+        We use cookies and browser storage for sign-in, security and preferences. Optional photo search saves your face pattern on this device.
       </p>
 
       <div class="flex flex-wrap items-center justify-center gap-5">

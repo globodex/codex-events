@@ -5,6 +5,7 @@ import type { PendingGalleryPhotoChange } from '~/domains/events/gallery'
 import type { AccountEventGalleryPage } from '#shared/domains/events/account-event-gallery-page'
 
 import AccountEventNextStepNotice from '~/components/account/events/molecules/AccountEventNextStepNotice.vue'
+import GallerySelfie from '~/components/account/events/molecules/GallerySelfie.vue'
 import EventGalleryPanel from '~/components/events/EventGalleryPanel.vue'
 import { normalizeApiError } from '~/lib/api'
 import {
@@ -55,7 +56,17 @@ const mutationErrorMessage = ref('')
 const pendingPhotoChange = shallowRef<PendingGalleryPhotoChange | null>(null)
 const isUploading = ref(false)
 const uploadingItems = ref(createEventGalleryUploadItems([]))
-const photos = computed(() => props.page?.photos ?? [])
+const canSearch = computed(() => Boolean(props.page) && !canManage.value && !props.loadErrorMessage)
+const {
+  saved, open: showMine, matches, busy, progress, total, skipped, error: searchError, search, close, forget
+} = useGalleryFaceSearch(eventId, canSearch)
+const photos = computed(() => showMine.value ? matches.value ?? [] : props.page?.photos ?? [])
+
+function showGalleryList(view: string) {
+  close()
+  emit('showView', view as EventPhotoListView)
+}
+
 // Every photo of the gallery that the viewer may see: the photos of the event team and those from participants.
 const galleryPhotoCount = computed(() =>
   props.page ? props.page.viewCounts['event-team'] + props.page.viewCounts.participants : 0
@@ -92,10 +103,12 @@ const panelDescription = computed(() => canManage.value
   : ''
 )
 // A participant who adds photos learns who sees them, next to the list they go into.
-const listNote = computed(() => props.shownView === 'participants' && canAddParticipantPhotos.value
-  ? 'Other participants and the event team can see your photos.'
-  : ''
-)
+const listNote = computed(() => {
+  if (showMine.value) return 'Possible matches. Only you can see this list.'
+  return props.shownView === 'participants' && canAddParticipantPhotos.value
+    ? 'Other participants and the event team can see your photos.'
+    : ''
+})
 const emptyStateDescription = computed(() => {
   if (canManage.value) {
     return 'Upload the first JPEG or PNG image to start the event gallery.'
@@ -112,7 +125,7 @@ const emptyListDescription = computed(() => props.shownView === 'participants' &
 )
 
 async function uploadPhotos(files: File[]) {
-  if (!canUpload.value || files.length === 0 || isUploading.value) {
+  if (showMine.value || !canUpload.value || files.length === 0 || isUploading.value) {
     return
   }
 
@@ -236,16 +249,16 @@ function toggleHidden({ photo, value }: { photo: EventPhotoRecord, value: boolea
 
 <template>
   <EventGalleryPanel
-    :active-filter="props.shownView ?? ''"
+    :active-filter="showMine ? 'mine' : props.shownView ?? ''"
     :description="panelDescription"
     :photos="photos"
     :total-photo-count="galleryPhotoCount"
     :filter-options="galleryFilterOptions"
     :can-manage="canManage"
-    :can-add-photos="canUpload"
+    :can-add-photos="canUpload && !showMine"
     :list-note="listNote"
-    :has-more-photos="props.hasMorePhotos"
-    :is-loading-more-photos="props.isLoadingMorePhotos"
+    :has-more-photos="props.hasMorePhotos && !showMine"
+    :is-loading-more-photos="props.isLoadingMorePhotos && !showMine"
     :show-curation-badges="true"
     :show-uploader="true"
     :is-loading="(!props.page && !props.loadErrorMessage) || props.isSwitchingView"
@@ -260,7 +273,7 @@ function toggleHidden({ photo, value }: { photo: EventPhotoRecord, value: boolea
     :empty-state-description="emptyStateDescription"
     empty-filtered-state-title="No photos in this view"
     :empty-filtered-state-description="emptyListDescription"
-    @update:active-filter="emit('showView', $event as EventPhotoListView)"
+    @update:active-filter="showGalleryList"
     @load-more-photos="emit('loadMorePhotos')"
     @upload-photos="uploadPhotos"
     @delete-photo="deletePhoto"
@@ -268,12 +281,100 @@ function toggleHidden({ photo, value }: { photo: EventPhotoRecord, value: boolea
     @toggle-highlight="toggleHighlight"
     @toggle-hidden="toggleHidden"
   >
-    <!-- The server decides who sees this notice. The gallery page carries its answer. -->
     <template
-      v-if="props.page?.mustFinishCheckInFlowToAddPhotos"
-      #notice
+      v-if="canSearch && (galleryPhotoCount || saved)"
+      #filters
     >
+      <AppFilterButton
+        :pressed="showMine"
+        :count="matches?.length"
+        :disabled="busy || isUploading"
+        @click="search()"
+      >
+        <span class="inline-flex items-center gap-2">
+          <AppIcon name="i-lucide-scan-face" />
+          {{ saved ? 'Photos of me' : 'Find me in photos' }}
+        </span>
+      </AppFilterButton>
+      <AppButton
+        v-if="showMine && saved && !busy"
+        color="neutral"
+        variant="ghost"
+        size="sm"
+        icon="i-lucide-refresh-cw"
+        @click="search()"
+      >
+        Search again
+      </AppButton>
+      <AppButton
+        v-if="saved"
+        size="sm"
+        color="neutral"
+        variant="ghost"
+        class="sm:ml-auto"
+        @click="forget"
+      >
+        Forget my face
+      </AppButton>
+    </template>
+    <template
+      v-if="showMine"
+      #empty
+    >
+      <div
+        v-if="busy"
+        class="mx-auto max-w-md space-y-4 py-8 text-center"
+      >
+        <p role="status">
+          {{ total ? `Checking photos on this device · ${progress} of ${total}` : 'Preparing your search…' }}
+        </p>
+        <AppMeter
+          v-if="total"
+          :value="progress"
+          :max="total"
+          aria-label="Photos checked"
+        />
+        <AppButton
+          color="neutral"
+          variant="outline"
+          @click="close"
+        >
+          Stop search
+        </AppButton>
+      </div>
+      <template v-else>
+        <p
+          v-if="searchError"
+          class="text-center text-sm text-error"
+          role="alert"
+        >
+          {{ searchError }}
+        </p>
+        <GallerySelfie
+          v-if="!saved"
+          @confirm="search"
+          @cancel="close"
+          @retry="searchError = ''"
+        />
+        <p
+          v-else-if="matches"
+          class="py-8 text-center text-sm text-muted"
+          role="status"
+        >
+          No likely matches. Try another selfie or check again when more photos arrive.
+        </p>
+      </template>
+    </template>
+    <template #notice>
+      <p
+        v-if="showMine && matches && skipped"
+        class="text-sm text-muted"
+        role="status"
+      >
+        Couldn’t check {{ skipped }} of {{ total }} photos.
+      </p>
       <AccountEventNextStepNotice
+        v-if="!showMine && props.page?.mustFinishCheckInFlowToAddPhotos"
         title="Finish your next step to add photos"
         :next-step-href="props.nextStepHref"
       />
