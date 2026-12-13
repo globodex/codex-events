@@ -23,8 +23,8 @@ When('I open account settings and register again with the saved {string} session
   await signInAs(parsePersonaKey(personaKey), page)
   await page.goto('/account/settings')
 
-  const accountRegistrationHeading = page.getByRole('heading', { name: 'Review and continue' })
-  await expect(accountRegistrationHeading).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Privacy Policy' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Platform Terms' })).toBeVisible()
   await waitForNuxtHydration(page)
 
   await page.getByRole('checkbox', { name: 'I have read the Privacy Policy.' }).check()

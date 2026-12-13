@@ -45,7 +45,7 @@ const profileAvatarSrc = computed(() => {
           class="size-9 shrink-0 rounded-xl sm:size-11"
         >
         <div class="min-w-0">
-          <p class="truncate text-[11px] font-semibold uppercase tracking-[0.28em] text-neutral-500 dark:text-[#8C8C8C]">
+          <p class="truncate text-[11px] font-semibold uppercase tracking-[0.28em] text-neutral-500 max-[400px]:text-[10px] max-[400px]:tracking-[0.18em] dark:text-[#8C8C8C]">
             Codex Community
           </p>
           <p class="truncate text-[17px] font-semibold tracking-[-0.01em] text-highlighted dark:text-white">
@@ -57,7 +57,7 @@ const profileAvatarSrc = computed(() => {
       <div class="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
         <AppColorModeButton />
 
-        <div class="flex h-9 min-w-20 items-center justify-end">
+        <div class="flex h-9 min-w-9 items-center justify-end min-[400px]:min-w-20">
           <LazyAppUserMenu
             v-if="status === 'success' && actor?.isAuthenticated"
             :name="profileName"

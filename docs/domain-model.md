@@ -314,8 +314,9 @@ Current platform document types:
 
 Rules:
 
-- Registration and renewed confirmation show two unchecked boxes together above Continue. The person acknowledges reading the Privacy Policy and agrees to the Platform Terms. Neither choice opts anyone into face search. Read opens the exact version for that box without changing either choice. A changed document clears its own check.
-- Both registration forms show how many required confirmations are complete and focus the first missing field on submission. A checked box stays checked while another is corrected.
+- Account registration and renewed confirmation show the full current Privacy Policy and Platform Terms with their version numbers. The documents scroll independently, side by side on wide screens and stacked on narrow screens.
+- Both unchecked boxes appear together below the documents next to Continue. The person acknowledges reading the Privacy Policy and agrees to the Platform Terms. Neither choice opts anyone into face search. Reading a document leaves both choices unchanged. A changed document clears its own check.
+- Account and event registration focus the first missing field on submission. A checked box stays checked while another is corrected. Event registration shows how many required confirmations are complete.
 - The public Privacy Policy and Terms pages render the current platform document version for their document type.
 - The application-owned `/account/register` flow records exact accepted platform-document versions in product data.
 - When Auth0 account linking resolves an existing platform account, platform-document acceptance is evaluated on the linked platform account.

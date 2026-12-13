@@ -2,7 +2,7 @@
 import type { ApiErrorShape } from '~/lib/api'
 import type { AccountRegistrationCompletedTransition } from '~/domains/accounts/registration'
 
-import RegistrationConfirmations from '~/components/account/molecules/RegistrationConfirmations.vue'
+import AccountPolicyReview from '~/components/account/organisms/AccountPolicyReview.vue'
 import { normalizeApiError } from '~/lib/api'
 import {
   getAccountRegistrationMissingDocumentsCopy,
@@ -97,24 +97,6 @@ const missingDocumentsCopy = computed(() => getAccountRegistrationMissingDocumen
 const canSubmitMissingDocumentsFlow = computed(() =>
   canCreateFirstPlatformAdminSetupAccount.value || canOpenLegalSettingsForSetup.value
 )
-const confirmations = computed(() => [
-  {
-    field: 'privacy',
-    label: 'I have read the Privacy Policy.',
-    checked: confirmed.privacy,
-    error: submitAttempted.value && !confirmed.privacy ? 'Confirm you’ve read the Privacy Policy.' : undefined,
-    documentName: 'Privacy Policy',
-    document: privacyPolicyDocument.value
-  },
-  {
-    field: 'terms',
-    label: 'I agree to the Platform Terms.',
-    checked: confirmed.terms,
-    error: submitAttempted.value && !confirmed.terms ? 'Agree to the Platform Terms to continue.' : undefined,
-    documentName: 'Platform Terms',
-    document: platformTermsDocument.value
-  }
-] as const)
 
 watch(() => privacyPolicyDocument.value?.id, () => {
   confirmed.privacy = false
@@ -134,7 +116,11 @@ const accountRegistrationIntro = computed(() => {
       description: linkingError.value?.message ?? `You used ${originalMethod.value} for this account. You can also link both sign-in methods by confirming each one.`
     }
   }
-  return actor.value && platformDocumentsUnavailable.value ? missingDocumentsCopy.value.intro : getAccountRegistrationIntro()
+  if (actor.value && platformDocumentsUnavailable.value) return missingDocumentsCopy.value.intro
+  if (identityEmailUnverified.value || checkingAccount.value || registrationCompletedTransition.value || sessionError.value || documentsError.value) {
+    return getAccountRegistrationIntro()
+  }
+  return null
 })
 const identityEmailUnavailable = computed(() =>
   actor.value?.kind === 'authenticated_identity'
@@ -304,7 +290,10 @@ useSeoMeta({
 
 <template>
   <div class="pb-14">
-    <section class="border-b border-black/8 dark:border-white/[0.08]">
+    <section
+      v-if="accountRegistrationIntro"
+      class="border-b border-black/8 dark:border-white/[0.08]"
+    >
       <AppContainer class="max-w-3xl pb-0 pt-2 sm:pt-3">
         <div class="pb-4">
           <div class="space-y-2">
@@ -322,7 +311,7 @@ useSeoMeta({
       </AppContainer>
     </section>
 
-    <AppContainer class="max-w-3xl space-y-6 pt-6">
+    <AppContainer :class="accountRegistrationIntro ? 'max-w-3xl space-y-6 pt-6' : 'max-w-[40rem] pt-[clamp(0.875rem,3dvh,1.875rem)] min-[851px]:max-w-[77.5rem] min-[851px]:pt-[clamp(2rem,7.3dvh,4.375rem)]'">
       <article
         v-if="registrationCompletedTransition"
         aria-live="polite"
@@ -513,48 +502,51 @@ useSeoMeta({
       </form>
 
       <form
-        v-else
+        v-else-if="privacyPolicyDocument && platformTermsDocument"
         ref="consentForm"
-        class="space-y-5"
         novalidate
         @submit.prevent="submitPlatformConsent"
       >
+        <h1 class="sr-only">
+          Terms and privacy
+        </h1>
         <AppAlert
           v-if="identityEmailUnavailable"
+          class="mb-4"
           color="warning"
           variant="soft"
           title="Email address required"
           :description="missingIdentityEmailMessage"
         />
 
-        <RegistrationConfirmations
-          :items="confirmations"
-          :disabled="isSubmitLocked"
-          @update="(field, checked) => confirmed[field] = checked"
+        <AppAlert
+          v-if="submitState.error"
+          class="mb-4"
+          color="error"
+          variant="soft"
+          title="Registration could not be completed"
+          :description="submitState.error"
         />
 
-        <div class="space-y-4">
-          <AppAlert
-            v-if="submitState.error"
-            color="error"
-            variant="soft"
-            title="Registration could not be completed"
-            :description="submitState.error"
-          />
-
-          <div class="flex justify-end">
-            <AppButton
-              type="submit"
-              color="neutral"
-              variant="solid"
-              :loading="submitState.pending"
-              :disabled="isSubmitLocked || accountRegistrationBlocked"
-              class="h-12 w-full rounded-xl bg-black px-5 py-2 sm:w-auto text-white hover:bg-black/90 hover:text-white dark:bg-white dark:text-black dark:hover:bg-[#ECECEC]"
-            >
-              Continue
-            </AppButton>
-          </div>
-        </div>
+        <AccountPolicyReview
+          v-model:privacy="confirmed.privacy"
+          v-model:terms="confirmed.terms"
+          :privacy-policy="privacyPolicyDocument"
+          :platform-terms="platformTermsDocument"
+          :attempted="submitAttempted"
+          :disabled="isSubmitLocked"
+        >
+          <AppButton
+            type="submit"
+            color="neutral"
+            variant="solid"
+            :loading="submitState.pending"
+            :disabled="isSubmitLocked || accountRegistrationBlocked"
+            class="h-[clamp(2.875rem,7dvh,3.625rem)] w-full rounded-[14px] bg-black px-8 text-[17px] font-semibold text-white hover:bg-black/90 hover:text-white min-[851px]:h-[58px] min-[851px]:w-[clamp(150px,14vw,182px)] min-[851px]:text-[19px] dark:bg-white dark:text-black dark:hover:bg-[#ECECEC]"
+          >
+            Continue
+          </AppButton>
+        </AccountPolicyReview>
       </form>
     </AppContainer>
   </div>
