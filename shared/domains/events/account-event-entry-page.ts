@@ -214,6 +214,7 @@ export const accountEventEntryTabs = [
   'overview',
   'prizes',
   'program',
+  'board',
   'call-for-talks',
   'gallery',
   'feedback',

@@ -9,6 +9,7 @@ import type { AccountEventPrizesPage } from '#shared/domains/events/account-even
 import type { AccountEventCertificatesPage } from '#shared/domains/events/account-event-certificates-page'
 import type { AccountEventFeedbackPage } from '#shared/domains/events/account-event-feedback-page'
 import type { AccountEventGalleryPage } from '#shared/domains/events/account-event-gallery-page'
+import { boardPageSize, type AccountEventBoardPage } from '#shared/domains/events/board'
 import type {
   AccountEventParticipantsPage
 } from '#shared/domains/events/account-event-participants-page'
@@ -49,6 +50,7 @@ import {
   LazyAccountEventsAccountEventParticipantVisibilityPanel as LazyAccountEventParticipantVisibilityPanel,
   LazyAccountEventsAccountEventParticipantWorkspacePanel as LazyAccountEventParticipantWorkspacePanel,
   LazyAccountEventsOrganismsAccountEventProgramAgenda as LazyAccountEventProgramAgenda,
+  LazyAccountEventsOrganismsAccountEventBoard as LazyAccountEventBoard,
   LazyAccountEventsAccountEventPublishedRosterPanel as LazyAccountEventPublishedRosterPanel,
   LazyAccountEventsAccountEventRoleRosterPanel as LazyAccountEventRoleRosterPanel,
   LazyAccountEventsAccountEventTalkProposalPanel as LazyAccountEventTalkProposalPanel,
@@ -475,6 +477,18 @@ const programPageRequest = useAccountEventPageRequest<AccountEventAgendaPage>(sl
   query: pageState.queryForPage('program')
 })
 const programPage = computed(() => programPageRequest.data.value?.page)
+const boardRows = shallowRef(boardPageSize)
+const boardPageRequest = useAccountEventPageRequest<AccountEventBoardPage>(slug, 'board', {
+  enabled: () => activeSection.value === 'board',
+  query: () => ({
+    ...pageState.queryForPage('board'),
+    boardRows: boardRows.value
+  })
+})
+const board = computed(() => boardPageRequest.data.value?.page)
+usePolling(boardPageRequest.refresh, () =>
+  activeSection.value === 'board' && board.value?.isOpen === true && !boardPageRequest.pending.value)
+
 // The sessions and the map are shown only while this person may still read them, so a program
 // that was loaded before a withdrawal is not shown.
 const canViewProgram = computed(() => canViewEventProgram({
@@ -618,6 +632,7 @@ const selectedPageRequest = computed(() => {
     case 'prizes': return prizesPageRequest
     case 'workspace': return workspacePageRequest
     case 'program': return programPageRequest
+    case 'board': return boardPageRequest
     case 'gallery': return galleryPageRequest
     case 'feedback': return feedbackPageRequest
     case 'judges':
@@ -679,6 +694,7 @@ async function refreshAttendance(eventSlug: string, certificateUserId?: string) 
 // device, so the next visit asks the server again.
 function clearConfirmedParticipantPages() {
   programPageRequest.clear()
+  boardPageRequest.clear()
   galleryPageRequest.clear()
   workspacePageRequest.clear()
   teamsPageRequest.clear()
@@ -764,6 +780,10 @@ const participantActivities = computed(() => {
 
   if (availableTabs.value.includes('program')) {
     activities.push({ label: 'Agenda', to: `/account/events/${slug.value}?tab=program` })
+  }
+
+  if (availableTabs.value.includes('board')) {
+    activities.push({ label: 'Message board', to: `/account/events/${slug.value}?tab=board` })
   }
 
   if (availableTabs.value.includes('gallery')) {
@@ -1832,6 +1852,43 @@ useSeoMeta({
         >
           Loading agenda…
         </p>
+      </section>
+
+      <section
+        v-else-if="activeSection === 'board'"
+        id="account-tab-panel-board"
+        role="tabpanel"
+        aria-labelledby="account-tab-board"
+      >
+        <AppAlert
+          v-if="boardPageRequest.error.value"
+          title="Message board unavailable"
+          color="error"
+          :description="boardPageRequest.errorMessage.value"
+          :retry="boardPageRequest.refresh"
+        />
+        <LazyAccountEventBoard
+          v-else-if="board"
+          :key="event.id"
+          :event-id="event.id"
+          :slug="slug"
+          :page="board"
+          :pending="boardPageRequest.pending.value"
+          @posted="boardPageRequest.refreshFor"
+          @more="boardRows += boardPageSize"
+        />
+        <div
+          v-else
+          role="status"
+          class="grid gap-5 lg:grid-cols-2"
+        >
+          <span class="sr-only">Loading message board…</span>
+          <div
+            v-for="column in 2"
+            :key="column"
+            class="h-52 rounded-xl bg-default/70 motion-safe:animate-pulse"
+          />
+        </div>
       </section>
 
       <section

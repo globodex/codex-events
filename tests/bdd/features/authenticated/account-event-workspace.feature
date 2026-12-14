@@ -22,6 +22,7 @@ Feature: Account event workspace browser topology
       | event_admin  | operations-fixture-event         | staff        | rosters       |
       | event_admin  | operations-fixture-event         | certificates | certificates  |
       | event_admin  | operations-fixture-event         | prizes       | prizes        |
+      | regular_user | participant-approved-fixture-event | board        | board         |
       | regular_user | participant-approved-fixture-event | workspace    | workspace     |
       | regular_user | participant-team-join-fixture-event | teams        | teams         |
       | regular_user | e2e-judging-fixture-event        | judges       | rosters       |

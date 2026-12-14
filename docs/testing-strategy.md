@@ -223,6 +223,7 @@ state.
 
 - Platform roles such as platform admin, event organizer, event admin, staff,
   and judge are never modeled as identity-provider roles.
+- Event board tests cover access by role and registration, event isolation, hidden and completed events, withdrawal, one answer per question and alerts scoped to the asker. Two browser sessions verify automatic updates, an unsent draft, announcements on another tab of the workspace, sound and unsubscribe. The test captures notification and audio calls without sending desktop alerts or playing sound.
 - Event-type behavior is tested through `/events` and `/api/events`.
 - Hackathon-only workflows are tested only against `eventType = hackathon`.
 - Meetup and Build workflows are registration-focused and reject team,

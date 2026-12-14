@@ -46,6 +46,10 @@ export function buildAccountEventTabVisibility(input: {
     availableTabs.push('program')
   }
 
+  if (hasApprovedParticipantAccess || authorization.canViewParticipantsAndTeams || authorization.canReviewThroughAssignment) {
+    availableTabs.push('board')
+  }
+
   if (event.eventType === 'meetup' && event.talkProposalsEnabled && (
     hasEligibleTalkProposalApplicant
     || hasRetainedTalkProposal

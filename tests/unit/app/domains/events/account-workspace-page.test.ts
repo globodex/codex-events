@@ -22,6 +22,7 @@ describe('account-event page contract boundary', () => {
       'teams',
       'rosters',
       'program',
+      'board',
       'gallery',
       'feedback',
       'certificates'

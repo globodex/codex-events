@@ -771,6 +771,22 @@ export const userApplications = sqliteTable(
   ]
 )
 
+export const eventBoardPosts = sqliteTable('event_board_posts', {
+  id: idColumn(),
+  eventId: text('event_id').notNull().references(() => events.id),
+  authorUserId: text('author_user_id').notNull().references(() => users.id),
+  kind: text('kind', { enum: ['announcement', 'question'] }).notNull(),
+  body: text('body').notNull(),
+  createdAt: text('created_at').notNull(),
+  answer: text('answer'),
+  answeredByUserId: text('answered_by_user_id').references(() => users.id),
+  answeredAt: text('answered_at')
+}, table => [
+  index('event_board_posts_feed').on(table.eventId, table.kind, sql`coalesce(${table.answeredAt}, ${table.createdAt})`, table.id),
+  index('event_board_answers').on(table.eventId, table.authorUserId, table.answeredAt)
+    .where(sql`${table.answeredAt} is not null`)
+])
+
 export const talkProposals = sqliteTable(
   'talk_proposals',
   {
@@ -1281,6 +1297,7 @@ export const schema = {
   eventTermsDocuments,
   eventAttendeeEligibilities,
   userApplications,
+  eventBoardPosts,
   talkProposals,
   teams,
   teamMembers,

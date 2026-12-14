@@ -12,6 +12,7 @@ export const accountEventPageNames = [
   'teams',
   'rosters',
   'program',
+  'board',
   'gallery',
   'feedback',
   'certificates'
@@ -23,6 +24,7 @@ export type AccountEventPageRoutePath<TPage extends AccountEventPageName = Accou
   = `/api/account/events/:slug/${TPage}`
 
 export interface AccountEventPageQuery {
+  boardRows?: number
   selectedTeamSlug?: string | null
   /** Search text of the `participants` page. The server searches all registrations of the event. */
   participantSearch?: string | null
@@ -62,6 +64,7 @@ export const accountEventPagePaths = {
   teams: '/api/account/events/:slug/teams',
   rosters: '/api/account/events/:slug/rosters',
   program: '/api/account/events/:slug/program',
+  board: '/api/account/events/:slug/board',
   gallery: '/api/account/events/:slug/gallery',
   feedback: '/api/account/events/:slug/feedback',
   certificates: '/api/account/events/:slug/certificates'
@@ -82,6 +85,7 @@ export function normalizeAccountEventPageQuery(
   const includeEventShell = query?.includeEventShell === true
 
   return {
+    ...(query?.boardRows ? { boardRows: query.boardRows } : {}),
     ...(selectedTeamSlug ? { selectedTeamSlug } : {}),
     ...(participantSearch ? { participantSearch } : {}),
     // The first step is what the page lists without a value, so it is left out.
@@ -101,6 +105,10 @@ export function buildAccountEventPagePath(
   const path = `/api/account/events/${encodeURIComponent(slug)}/${page}`
   const normalizedQuery = normalizeAccountEventPageQuery(query)
   const searchParams = new URLSearchParams()
+
+  if (page === 'board' && normalizedQuery.boardRows) {
+    searchParams.set('boardRows', String(normalizedQuery.boardRows))
+  }
 
   if (page === 'teams' && normalizedQuery.selectedTeamSlug) {
     searchParams.set('selectedTeamSlug', normalizedQuery.selectedTeamSlug)
@@ -152,7 +160,8 @@ export function buildAccountEventPageCacheKey(
     ? `:galleryRows=${normalizedQuery.galleryRows}`
     : ''
   const eventShellKey = normalizedQuery.includeEventShell ? ':includeEventShell' : ''
-  const queryKey = `${selectedTeamKey}${participantSearchKey}${participantRowsKey}${galleryViewKey}${galleryRowsKey}${eventShellKey}`
+  const boardRowsKey = page === 'board' && normalizedQuery.boardRows ? `:boardRows=${normalizedQuery.boardRows}` : ''
+  const queryKey = `${selectedTeamKey}${participantSearchKey}${participantRowsKey}${galleryViewKey}${galleryRowsKey}${boardRowsKey}${eventShellKey}`
 
   return `account-event-page:${slug}:${page}${queryKey}`
 }

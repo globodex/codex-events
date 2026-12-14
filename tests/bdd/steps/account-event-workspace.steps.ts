@@ -67,6 +67,7 @@ const tabLabels: Record<string, string> = {
   judging: 'Judging',
   workspace: 'Workspace',
   teams: 'Teams',
+  board: 'Message board',
   gallery: 'Gallery',
   feedback: 'Feedback',
   judges: 'Judges',

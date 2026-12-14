@@ -65,6 +65,7 @@ describe('MCP application operation registry', () => {
       ['get.account.events.by-slug.workspace', '/api/account/events/:slug/workspace', ['platform_user'], true],
       ['get.account.events.by-slug.teams', '/api/account/events/:slug/teams', ['platform_user'], true],
       ['get.account.events.by-slug.rosters', '/api/account/events/:slug/rosters', ['platform_user'], true],
+      ['get.account.events.by-slug.board', '/api/account/events/:slug/board', ['platform_user'], true],
       ['get.account.events.by-slug.gallery', '/api/account/events/:slug/gallery', ['platform_user'], true],
       ['get.account.events.by-slug.feedback', '/api/account/events/:slug/feedback', ['event_judge', 'event_staff', 'event_admin'], true],
       ['get.account.events.by-slug.certificates', '/api/account/events/:slug/certificates', ['event_admin'], true],

@@ -30,6 +30,11 @@ export function getAccountEventSeoContent(
         title: `Call for talks | ${eventName} | Codex Events`,
         description: `Manage or review Talk proposals for ${eventName}.`
       }
+    case 'board':
+      return {
+        title: `Message board | ${eventName} | Codex Events`,
+        description: `Read announcements and questions from ${eventName}.`
+      }
     case 'gallery':
       return {
         title: `Gallery | ${eventName} | Codex Events`,

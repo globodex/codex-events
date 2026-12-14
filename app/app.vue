@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Toaster as UiSonner } from '~/components/ui/sonner'
 
+if (import.meta.client) useBoardNotifications()
+
 const colorModeStorageKey = 'codex-events-color-mode'
 const colorModeBootstrapScript = `(function () {
   var root = document.documentElement;

@@ -44,6 +44,7 @@ export const accountEventPageKeys: Record<string, readonly string[]> = {
   ],
   rosters: ['publishedJudges', 'publishedStaff', 'roleAssignments', 'staffChallengeOptions', 'canManageRoles'],
   program: ['program', 'challenges'],
+  board: ['isOpen', 'canPostAnnouncements', 'canAsk', 'announcements', 'questions', 'hasMore'],
   gallery: ['photos', 'canAddParticipantPhotos', 'mustFinishCheckInFlowToAddPhotos'],
   feedback: ['summary'],
   certificates: ['applications']

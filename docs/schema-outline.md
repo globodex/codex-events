@@ -302,6 +302,20 @@ It describes the intended persistent model at the level of entities, key fields,
 - Track deletion is blocked once submissions reference it.
 - Track deletion clears staff display scopes and participant selected-track references that reference the removed track.
 
+## EventBoardPost
+
+### Key Fields
+
+- `id`, `event_id`, `author_user_id`
+- `kind` (`announcement` or `question`), `body`, `created_at`
+- `answer`, `answered_by_user_id`, `answered_at`
+
+### Constraints
+
+- Each post belongs to one event and one author. A question can have one answer. The three answer fields are either all present on a question or all absent.
+- Posts and answers contain 1 to 2,000 characters of trimmed plain text.
+- The board orders each kind by latest activity (answer time if present, otherwise creation time) and ID. A separate index covers answered questions by event, author and answer time.
+
 ## EventPhoto
 
 ### Key Fields

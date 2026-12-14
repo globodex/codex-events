@@ -2,7 +2,10 @@
 export const applicationOperationLoaders = [
   () => import('../../api/account.patch'),
   () => import('../../api/account/admin-workspace.get'),
+  () => import('../../api/account/board-notifications.get'),
   () => import('../../api/account/events.get'),
+  () => import('../../api/account/events/[slug]/board.get'),
+  () => import('../../api/account/events/[slug]/board.post'),
   () => import('../../api/account/events/[slug]/certificates.get'),
   () => import('../../api/account/events/[slug]/entry.get'),
   () => import('../../api/account/events/[slug]/feedback.get'),

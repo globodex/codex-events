@@ -35,7 +35,9 @@ exports[`stateless MCP protocol > keeps exact role catalogs and their serialized
       {
         "actions": [
           "get.account.admin-workspace",
+          "get.account.board-notifications",
           "get.account.events",
+          "get.account.events.by-slug.board",
           "get.account.events.by-slug.certificates",
           "get.account.events.by-slug.entry",
           "get.account.events.by-slug.feedback",
@@ -90,6 +92,7 @@ exports[`stateless MCP protocol > keeps exact role catalogs and their serialized
           "patch.events.by-eventId.teams.by-teamId.join-policy",
           "patch.events.by-eventId.teams.by-teamId.submission",
           "patch.events.by-eventId.teams.by-teamId.submission.public-visibility",
+          "post.account.events.by-slug.board",
           "post.events.by-eventId.actions.open-submission",
           "post.events.by-eventId.applications",
           "post.events.by-eventId.applications.actions.apply-staged-decisions",
@@ -219,7 +222,7 @@ exports[`stateless MCP protocol > keeps exact role catalogs and their serialized
         "toolName": "administration_upsert",
       },
     ],
-    "byteSize": 14531,
+    "byteSize": 14636,
     "toolNames": [
       "events_read",
       "events_upsert",
@@ -261,7 +264,9 @@ exports[`stateless MCP protocol > keeps exact role catalogs and their serialized
       {
         "actions": [
           "get.account.admin-workspace",
+          "get.account.board-notifications",
           "get.account.events",
+          "get.account.events.by-slug.board",
           "get.account.events.by-slug.certificates",
           "get.account.events.by-slug.entry",
           "get.account.events.by-slug.feedback",
@@ -316,6 +321,7 @@ exports[`stateless MCP protocol > keeps exact role catalogs and their serialized
           "patch.events.by-eventId.teams.by-teamId.join-policy",
           "patch.events.by-eventId.teams.by-teamId.submission",
           "patch.events.by-eventId.teams.by-teamId.submission.public-visibility",
+          "post.account.events.by-slug.board",
           "post.events.by-eventId.actions.open-submission",
           "post.events.by-eventId.applications",
           "post.events.by-eventId.applications.actions.apply-staged-decisions",
@@ -437,7 +443,7 @@ exports[`stateless MCP protocol > keeps exact role catalogs and their serialized
         "toolName": "administration_upsert",
       },
     ],
-    "byteSize": 13855,
+    "byteSize": 13960,
     "toolNames": [
       "events_read",
       "events_upsert",
@@ -468,7 +474,9 @@ exports[`stateless MCP protocol > keeps exact role catalogs and their serialized
       {
         "actions": [
           "get.account.admin-workspace",
+          "get.account.board-notifications",
           "get.account.events",
+          "get.account.events.by-slug.board",
           "get.account.events.by-slug.entry",
           "get.account.events.by-slug.feedback",
           "get.account.events.by-slug.gallery",
@@ -504,6 +512,7 @@ exports[`stateless MCP protocol > keeps exact role catalogs and their serialized
           "patch.events.by-eventId.teams.by-teamId.join-policy",
           "patch.events.by-eventId.teams.by-teamId.submission",
           "patch.events.by-eventId.teams.by-teamId.submission.public-visibility",
+          "post.account.events.by-slug.board",
           "post.events.by-eventId.applications",
           "post.events.by-eventId.applications.me.actions.select-challenge",
           "post.events.by-eventId.applications.me.actions.select-track",
@@ -584,7 +593,7 @@ exports[`stateless MCP protocol > keeps exact role catalogs and their serialized
         "toolName": "administration_upsert",
       },
     ],
-    "byteSize": 9755,
+    "byteSize": 9860,
     "toolNames": [
       "events_read",
       "participation_read",
@@ -622,7 +631,9 @@ exports[`stateless MCP protocol > keeps exact role catalogs and their serialized
       {
         "actions": [
           "get.account.admin-workspace",
+          "get.account.board-notifications",
           "get.account.events",
+          "get.account.events.by-slug.board",
           "get.account.events.by-slug.entry",
           "get.account.events.by-slug.gallery",
           "get.account.events.by-slug.prizes",
@@ -656,6 +667,7 @@ exports[`stateless MCP protocol > keeps exact role catalogs and their serialized
           "patch.events.by-eventId.teams.by-teamId.join-policy",
           "patch.events.by-eventId.teams.by-teamId.submission",
           "patch.events.by-eventId.teams.by-teamId.submission.public-visibility",
+          "post.account.events.by-slug.board",
           "post.events.by-eventId.applications",
           "post.events.by-eventId.applications.me.actions.select-challenge",
           "post.events.by-eventId.applications.me.actions.select-track",
@@ -714,7 +726,7 @@ exports[`stateless MCP protocol > keeps exact role catalogs and their serialized
         "toolName": "administration_upsert",
       },
     ],
-    "byteSize": 8905,
+    "byteSize": 9010,
     "toolNames": [
       "events_read",
       "events_upsert",
@@ -744,7 +756,9 @@ exports[`stateless MCP protocol > keeps exact role catalogs and their serialized
       {
         "actions": [
           "get.account.admin-workspace",
+          "get.account.board-notifications",
           "get.account.events",
+          "get.account.events.by-slug.board",
           "get.account.events.by-slug.entry",
           "get.account.events.by-slug.gallery",
           "get.account.events.by-slug.prizes",
@@ -778,6 +792,7 @@ exports[`stateless MCP protocol > keeps exact role catalogs and their serialized
           "patch.events.by-eventId.teams.by-teamId.join-policy",
           "patch.events.by-eventId.teams.by-teamId.submission",
           "patch.events.by-eventId.teams.by-teamId.submission.public-visibility",
+          "post.account.events.by-slug.board",
           "post.events.by-eventId.applications",
           "post.events.by-eventId.applications.me.actions.select-challenge",
           "post.events.by-eventId.applications.me.actions.select-track",
@@ -836,7 +851,7 @@ exports[`stateless MCP protocol > keeps exact role catalogs and their serialized
         "toolName": "administration_upsert",
       },
     ],
-    "byteSize": 8008,
+    "byteSize": 8113,
     "toolNames": [
       "events_read",
       "participation_read",
@@ -879,7 +894,9 @@ exports[`stateless MCP protocol > keeps exact role catalogs and their serialized
       {
         "actions": [
           "get.account.admin-workspace",
+          "get.account.board-notifications",
           "get.account.events",
+          "get.account.events.by-slug.board",
           "get.account.events.by-slug.certificates",
           "get.account.events.by-slug.entry",
           "get.account.events.by-slug.feedback",
@@ -934,6 +951,7 @@ exports[`stateless MCP protocol > keeps exact role catalogs and their serialized
           "patch.events.by-eventId.teams.by-teamId.join-policy",
           "patch.events.by-eventId.teams.by-teamId.submission",
           "patch.events.by-eventId.teams.by-teamId.submission.public-visibility",
+          "post.account.events.by-slug.board",
           "post.events.by-eventId.actions.open-submission",
           "post.events.by-eventId.applications",
           "post.events.by-eventId.applications.actions.apply-staged-decisions",
@@ -1074,7 +1092,7 @@ exports[`stateless MCP protocol > keeps exact role catalogs and their serialized
         "toolName": "administration_upsert",
       },
     ],
-    "byteSize": 14882,
+    "byteSize": 14987,
     "toolNames": [
       "events_read",
       "events_upsert",
@@ -1105,7 +1123,9 @@ exports[`stateless MCP protocol > keeps exact role catalogs and their serialized
       {
         "actions": [
           "get.account.admin-workspace",
+          "get.account.board-notifications",
           "get.account.events",
+          "get.account.events.by-slug.board",
           "get.account.events.by-slug.entry",
           "get.account.events.by-slug.feedback",
           "get.account.events.by-slug.gallery",
@@ -1145,6 +1165,7 @@ exports[`stateless MCP protocol > keeps exact role catalogs and their serialized
           "patch.events.by-eventId.teams.by-teamId.join-policy",
           "patch.events.by-eventId.teams.by-teamId.submission",
           "patch.events.by-eventId.teams.by-teamId.submission.public-visibility",
+          "post.account.events.by-slug.board",
           "post.events.by-eventId.applications",
           "post.events.by-eventId.applications.by-applicationId.actions.check-in",
           "post.events.by-eventId.applications.me.actions.select-challenge",
@@ -1211,7 +1232,7 @@ exports[`stateless MCP protocol > keeps exact role catalogs and their serialized
         "toolName": "administration_upsert",
       },
     ],
-    "byteSize": 8699,
+    "byteSize": 8804,
     "toolNames": [
       "events_read",
       "participation_read",

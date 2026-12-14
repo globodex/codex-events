@@ -286,6 +286,16 @@ Event challenge permissions apply to every event type.
 
 No other actor receives challenge content. This includes a user with a submitted, rejected, or withdrawn application and a judge without an approved application.
 
+## Event Message Board
+
+| Action | Approved participant | Staff | Judge | Event admin | Platform admin |
+| --- | --- | --- | --- | --- | --- |
+| Read announcements, questions and answers | Yes | Yes | Yes | Yes | Yes |
+| Ask a question or subscribe to alerts | Yes | No | No | No | No |
+| Post an announcement or answer a question | No | Yes | No | Yes | Yes |
+
+Permissions combine when a person holds more than one role. Each permission applies only to the event where the person holds it. Event visibility rules apply to every read. Only an open board accepts posts and delivers alerts. Withdrawing a registration ends participant access.
+
 ## Event Photo Gallery
 
 | Action | Approved User | Staff | Judge | Event Admin | Platform Admin |

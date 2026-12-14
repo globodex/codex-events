@@ -1,3 +1,4 @@
+import { accountEventBoardPageRoute } from './account-event-board-page'
 import { accountEventEntryPageRoute } from './account-event-entry-page'
 import { accountEventFeedbackPageRoute } from './account-event-feedback-page'
 import { accountEventGalleryPageRoute } from './account-event-gallery-page'
@@ -17,6 +18,7 @@ export const createAccountEventPageRouteDefinitions = (appBaseUrl: string) => ({
   entry: accountEventEntryPageRoute,
   prizes: accountEventPrizesPageRoute,
   program: accountEventProgramPageRoute,
+  board: accountEventBoardPageRoute,
   operations: accountEventOperationsPageRoute,
   submissions: accountEventSubmissionsPageRoute,
   judging: accountEventJudgingPageRoute,

@@ -55,7 +55,7 @@ describe('buildAccountEventTabVisibility', () => {
       hasAgenda: true,
       hasReadableChallenges: true,
       canAddParticipantPhotos: true
-    })).toEqual(['overview', 'program', 'gallery'])
+    })).toEqual(['overview', 'program', 'board', 'gallery'])
   })
 
   test('gives the Agenda tab for a readable challenge also when the event has no agenda', () => {
@@ -71,7 +71,7 @@ describe('buildAccountEventTabVisibility', () => {
       applicationStatus: 'approved',
       hasPublishedPrizes: true
     })).toEqual([
-      'overview', 'prizes', 'gallery', 'judges', 'staff', 'feedback', 'workspace', 'teams',
+      'overview', 'prizes', 'board', 'gallery', 'judges', 'staff', 'feedback', 'workspace', 'teams',
       'participants', 'certificates', 'submissions', 'judging', 'operations'
     ])
   })
@@ -83,7 +83,7 @@ describe('buildAccountEventTabVisibility', () => {
       applicationStatus: 'approved',
       hasPublishedPrizes: true
     })).toMatchObject({
-      availableTabs: ['overview', 'gallery', 'staff', 'feedback', 'participants', 'certificates', 'operations']
+      availableTabs: ['overview', 'board', 'gallery', 'staff', 'feedback', 'participants', 'certificates', 'operations']
     })
   })
 
@@ -91,12 +91,12 @@ describe('buildAccountEventTabVisibility', () => {
     expect(tabsFor({ hasPublishedStaff: true })).toEqual(['overview', 'judges', 'staff'])
     expect(tabsFor({ hasPublishedPrizes: true })).toEqual(['overview', 'prizes', 'judges'])
     expect(tabsFor({ event: { state: 'completed' }, applicationStatus: 'approved' }))
-      .toEqual(['overview', 'prizes', 'judges', 'workspace', 'teams'])
+      .toEqual(['overview', 'prizes', 'board', 'judges', 'workspace', 'teams'])
   })
 
   test('shows the Prizes tab to an admin before prizes are published and after winners are announced', () => {
     expect(tabsFor({ authorization: admin })).toEqual([
-      'overview', 'prizes', 'gallery', 'judges', 'staff', 'feedback',
+      'overview', 'prizes', 'board', 'gallery', 'judges', 'staff', 'feedback',
       'participants', 'certificates', 'teams', 'submissions', 'operations'
     ])
     expect(tabsFor({ event: { state: 'winners_announced' }, authorization: admin })).toContain('prizes')
@@ -126,6 +126,11 @@ describe('buildAccountEventTabVisibility', () => {
     }
   )
 
+  test.each(['submitted', 'withdrawn', 'rejected'] as const)('keeps the board private for %s registrations', (applicationStatus) => {
+    expect(tabsFor({ applicationStatus })).not.toContain('board')
+    expect(tabsFor({ applicationStatus, authorization: staff })).toContain('board')
+  })
+
   test('shows Gallery to the event team always, and to a participant when photos exist or they can add photos', () => {
     for (const authorization of [admin, staff, judge]) {
       expect(tabsFor({ authorization })).toContain('gallery')
@@ -153,13 +158,13 @@ describe('buildAccountEventTabVisibility', () => {
 
   test('shows Workspace only to approved participants, and Teams also to admins and staff', () => {
     expect(tabsFor({ applicationStatus: 'approved', hasPublishedStaff: true }))
-      .toEqual(['overview', 'judges', 'staff', 'workspace', 'teams'])
+      .toEqual(['overview', 'board', 'judges', 'staff', 'workspace', 'teams'])
     expect(tabsFor({ authorization: staff, applicationStatus: 'approved', hasPublishedStaff: true }))
-      .toEqual(['overview', 'gallery', 'judges', 'staff', 'feedback', 'workspace', 'teams', 'participants'])
+      .toEqual(['overview', 'board', 'gallery', 'judges', 'staff', 'feedback', 'workspace', 'teams', 'participants'])
     expect(tabsFor({ authorization: staff, hasPublishedStaff: true }))
-      .toEqual(['overview', 'gallery', 'judges', 'staff', 'feedback', 'participants', 'teams'])
+      .toEqual(['overview', 'board', 'gallery', 'judges', 'staff', 'feedback', 'participants', 'teams'])
     expect(tabsFor({ authorization: judge, hasPublishedPrizes: true, hasPublishedStaff: true }))
-      .toEqual(['overview', 'prizes', 'gallery', 'judges', 'staff', 'feedback', 'judging'])
+      .toEqual(['overview', 'prizes', 'board', 'gallery', 'judges', 'staff', 'feedback', 'judging'])
     expect(tabsFor({ applicationStatus: 'submitted', hasPublishedPrizes: true, hasPublishedStaff: true }))
       .toEqual(['overview', 'prizes', 'judges', 'staff'])
   })

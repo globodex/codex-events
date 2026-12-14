@@ -163,6 +163,10 @@ Behavior:
 - Completing the event also enqueues winner emails for frozen prize-eligible members of winning teams.
 - Prize redemption records remain available for operational and audit purposes.
 
+### Event message board
+
+The board opens when registration opens and stays open through the remaining active event states, including after registration closes. The board is read-only for a draft, hidden or completed event, subject to event visibility. An unanswered question becomes answered when the first reply is saved. Another reply cannot replace it.
+
 ### Hackathon Transitions
 
 - `draft -> registration_open`
