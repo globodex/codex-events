@@ -3,6 +3,7 @@ import { z } from 'zod'
 
 import type { AppDatabase } from '#server/database/client'
 import { mcpAccessTokens, users } from '#server/database/schema'
+import { platformUserWithConsentFields } from '#server/domains/accounts/auth-identities'
 import { writeAuditLog } from '#server/database/audit-log'
 import { ApiError } from '#server/http/api-error'
 
@@ -177,7 +178,7 @@ export async function authenticateMcpCredential(database: AppDatabase, credentia
 
   const now = clock.now().toISOString()
   const secretHash = await sha256(credential)
-  const record = await database.select({ token: mcpAccessTokens, user: users })
+  const record = await database.select({ token: mcpAccessTokens, ...platformUserWithConsentFields(database) })
     .from(mcpAccessTokens)
     .innerJoin(users, eq(users.id, mcpAccessTokens.userId))
     .where(and(

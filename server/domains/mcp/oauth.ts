@@ -1,18 +1,13 @@
 import type { JWTVerifyGetKey } from 'jose'
-import { createRemoteJWKSet, jwtVerify } from 'jose'
+import { createRemoteJWKSet, errors, jwtVerify } from 'jose'
 
+import { mcpOAuthScope, mcpResourceUrl } from '#shared/http/mcp'
 import type { AppDatabase } from '#server/database/client'
-import { findPlatformUserByAuth0Subject } from '#server/domains/accounts/auth-identities'
+import { findPlatformUserByAuth0SubjectWithConsent } from '#server/domains/accounts/auth-identities'
 
 export interface McpOAuthConfiguration {
   issuer: string
   resourceUrl: string
-}
-
-export interface McpOAuthIdentity {
-  user: NonNullable<Awaited<ReturnType<typeof findPlatformUserByAuth0Subject>>>
-  subject: string
-  clientId: string
 }
 
 const remoteKeySets = new Map<string, JWTVerifyGetKey>()
@@ -23,22 +18,8 @@ function normalizeIssuer(domain: string | undefined) {
 
   try {
     const url = new URL(value.startsWith('http://') || value.startsWith('https://') ? value : `https://${value}`)
-    if (url.protocol !== 'https:' && url.hostname !== 'localhost') return null
-    url.pathname = '/'
-    url.search = ''
-    url.hash = ''
-    return url.toString()
-  } catch {
-    return null
-  }
-}
-
-function normalizeResourceUrl(value: string | undefined) {
-  try {
-    const url = new URL(value?.trim() ?? '')
-    if ((url.protocol !== 'https:' && url.hostname !== 'localhost') || url.pathname !== '/mcp') return null
-    url.search = ''
-    url.hash = ''
+    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === 'localhost')) return null
+    if (url.username || url.password || url.pathname !== '/' || url.search || url.hash) return null
     return url.toString()
   } catch {
     return null
@@ -50,14 +31,11 @@ export function resolveMcpOAuthConfiguration(input: {
   resourceUrl?: string
 }): McpOAuthConfiguration | null {
   const issuer = normalizeIssuer(input.auth0Domain)
-  const resourceUrl = normalizeResourceUrl(input.resourceUrl)
+  const resourceUrl = mcpResourceUrl(input.resourceUrl)
   return issuer && resourceUrl
     ? { issuer, resourceUrl }
     : null
 }
-
-/** Mirrors the deploy-time AUTH0_MCP_SCOPE default; the whole platform grants exactly this scope. */
-export const mcpOAuthScope = 'mcp'
 
 export function buildMcpProtectedResourceMetadata(configuration: McpOAuthConfiguration) {
   return {
@@ -89,6 +67,7 @@ export async function verifyMcpOAuthAccessToken(
   keySet: JWTVerifyGetKey = remoteKeySet(configuration)
 ) {
   const { payload } = await jwtVerify(credential, keySet, {
+    algorithms: ['RS256'],
     issuer: configuration.issuer,
     audience: configuration.resourceUrl,
     requiredClaims: ['sub', 'exp', 'iat']
@@ -109,13 +88,17 @@ export async function authenticateMcpOAuthCredential(
   credential: string,
   configuration: McpOAuthConfiguration,
   keySet?: JWTVerifyGetKey
-): Promise<McpOAuthIdentity | null> {
-  try {
-    const claims = await verifyMcpOAuthAccessToken(credential, configuration, keySet)
-    if (!claims) return null
-    const user = await findPlatformUserByAuth0Subject(database, claims.subject)
-    return user ? { user, ...claims } : null
-  } catch {
-    return null
-  }
+) {
+  const claims = await verifyMcpOAuthAccessToken(credential, configuration, keySet).catch((error: unknown) => {
+    // Invalid tokens need a fresh sign-in. A key service outage does not.
+    if (error instanceof errors.JWTExpired || error instanceof errors.JWTClaimValidationFailed
+      || error instanceof errors.JWTInvalid || error instanceof errors.JWSInvalid
+      || error instanceof errors.JWSSignatureVerificationFailed || error instanceof errors.JWKSNoMatchingKey
+      || error instanceof errors.JOSEAlgNotAllowed || error instanceof errors.JOSENotSupported) return null
+    throw error
+  })
+  if (!claims) return null
+
+  const identity = await findPlatformUserByAuth0SubjectWithConsent(database, claims.subject)
+  return identity ? { ...identity, ...claims } : null
 }

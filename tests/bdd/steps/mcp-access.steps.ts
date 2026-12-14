@@ -13,6 +13,8 @@ type McpPayload = {
   result?: {
     isError?: boolean
     structuredContent?: {
+      tool?: string
+      inputSchema?: { type: string }
       data?: unknown
     }
   }
@@ -80,14 +82,27 @@ When('the saved {string} session calls its representative MCP operation', async 
     })
     try {
       const operation = representativeCall(persona)
-      const response = await client.post('/mcp', {
+      const description = await parseMcpPayload(await client.post('/mcp', {
         data: {
           jsonrpc: '2.0',
           id: 1,
           method: 'tools/call',
-          params: { name: operation.toolName, arguments: operation.arguments }
+          params: { name: 'discover_actions', arguments: { action: operation.arguments.action } }
+        }
+      }))
+      const contract = description.result?.structuredContent
+      expect(contract?.tool).toBe(operation.toolName)
+      expect(contract?.inputSchema?.type).toBe('object')
+      const response = await client.post('/mcp', {
+        data: {
+          jsonrpc: '2.0',
+          id: 2,
+          method: 'tools/call',
+          params: { name: contract?.tool, arguments: operation.arguments }
         }
       })
+      expect(response.headers()['cache-control']).toBe('private, no-store')
+      expect(response.headers()['cloudflare-cdn-cache-control']).toBe('private, no-store')
       scenarioState.set(page, { response, payload: await parseMcpPayload(response) })
     } finally {
       await client.dispose()
@@ -101,7 +116,7 @@ When('the saved {string} session calls its representative MCP operation', async 
 Then('the representative MCP operation should succeed for {string}', async ({ page }, personaValue: string) => {
   const persona = parsePersonaKey(personaValue)
   const state = scenarioState.get(page)
-  expect(state?.response?.ok(), JSON.stringify(state?.payload)).toBe(true)
+  expect(state?.response?.ok()).toBe(true)
   expect(state?.payload?.result?.isError ?? false).toBe(false)
   const data = state?.payload?.result?.structuredContent?.data
   expect(Array.isArray(data)).toBe(true)

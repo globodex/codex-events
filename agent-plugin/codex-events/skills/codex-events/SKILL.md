@@ -5,21 +5,21 @@ description: Help people discover and join Codex community events, form teams, s
 
 # Codex Events
 
-Use only the macro tools and actions exposed for the authenticated user. A missing action means the user does not currently have that capability; do not approximate it with another role's action.
+Start with `discover_actions`. Pass `{}` or filter by `domain` (events, participation, judging, administration). A missing action means the user does not currently have that capability. Never try to perform it through another tool.
 
-Each macro accepts an `action` and optional `input`. Call it with only `action` when you need the exact field schema. Call it again with `input` to execute. Never invent fields or send an arbitrary REST path or method.
+Pass an exact `action` ID to `discover_actions` to read its effect, execution tool and input schema. Use the returned tool with both `action` and `input`. Use `{}` for an empty input. Never guess fields or send a REST path. Refresh the action list after a permission change. Check the result of an uncertain write before trying again.
 
 For event-specific work, establish the event before calling a mutation. When the user has overlapping responsibilities, ask which capacity they intend only when it changes the action or information they can access.
 
 ## Build an event
 
-1. Confirm that `events_read` exposes `get.events.builder.catalog` and `post.events.builder.analyze`, and that `events_upsert` exposes `post.events`.
+1. Use `discover_actions` with `domain` set to `events` to check access to `get.events.builder.catalog`, `post.events.builder.analyze` and `post.events`.
 2. Use `events_read` with `get.events.builder.catalog` before recommending blocks or templates.
 3. Keep the unfinished event in the conversation. Do not create a server-side draft.
-4. Collect the final event fields and use `post.events.builder.analyze` through `events_read` as often as useful.
+4. Collect the final event fields and use `post.events.builder.analyze` through `events_preview` as often as useful.
 5. Present the complete event summary and explicitly ask the user to confirm creation.
-6. Call `post.events` through `events_upsert` only after that confirmation.
+6. Call `post.events` through `events_write` only after that confirmation.
 
 For every consequential mutation, state the affected event or record and the intended outcome, then obtain confirmation immediately before the call. Read-only inspection and builder analysis do not require confirmation.
 
-If a workflow requires authentication, account linking, file upload, CSV import, or another capability absent from the tool list, direct the user to the Codex Events web application.
+If a workflow requires authentication, account linking, file upload, CSV import, or another capability absent from the action list, direct the user to the Codex Events web application.

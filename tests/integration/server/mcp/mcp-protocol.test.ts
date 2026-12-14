@@ -1,5 +1,5 @@
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose'
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 
@@ -10,7 +10,7 @@ import * as operationExecution from '../../../../server/application/operations/e
 import { validateApplicationOperationOutput } from '../../../../server/application/operations/output-validation'
 import * as actorResolution from '../../../../server/auth/actor'
 import protectedResourceHandler from '../../../../server/routes/.well-known/oauth-protected-resource.get'
-import mcpHandler from '../../../../server/routes/mcp.post'
+import mcpHandler from '../../../../server/routes/mcp'
 import { auditLogs, eventRoleAssignments, events, mcpAccessTokens, platformDocuments, userPlatformDocumentAcceptances, users } from '../../../../server/database/schema'
 import { authenticateMcpOAuthCredential } from '../../../../server/domains/mcp/oauth'
 import { createMcpAccessToken } from '../../../../server/domains/mcp/tokens'
@@ -20,12 +20,21 @@ import { createApiRouteTestHarness } from '../../../support/backend/api-route'
 describe('stateless MCP protocol', () => {
   const harnesses: Array<ReturnType<typeof createApiRouteTestHarness>> = []
 
+  let databaseBookmarkPlugin: unknown
+  beforeAll(async () => {
+    vi.stubGlobal('defineNitroPlugin', (plugin: unknown) => plugin)
+    databaseBookmarkPlugin = (await import('../../../../server/plugins/database-bookmark')).default
+  })
+
+  afterAll(() => vi.unstubAllGlobals())
+
   afterEach(async () => {
     vi.restoreAllMocks()
     while (harnesses.length > 0) await harnesses.pop()?.d1Database.close()
   })
 
   async function setup(options: {
+    auth0Domain?: string
     isPlatformAdmin?: boolean
     isEventOrganizer?: boolean
     eventRole?: 'judge' | 'staff' | 'event_admin'
@@ -33,8 +42,10 @@ describe('stateless MCP protocol', () => {
   } = {}) {
     const rateLimiter = { limit: vi.fn(async () => ({ success: true })) }
     const harness = createApiRouteTestHarness({
+      nitroPlugins: [databaseBookmarkPlugin as never],
       routes: [
         { method: 'post', path: '/mcp', handler: mcpHandler },
+        { method: 'get', path: '/mcp', handler: mcpHandler },
         { method: 'get', path: '/.well-known/oauth-protected-resource', handler: protectedResourceHandler },
         { method: 'patch', path: '/api/account', handler: accountPatchHandler },
         { method: 'get', path: '/api/events/builder/catalog', handler: builderCatalogHandler },
@@ -44,7 +55,7 @@ describe('stateless MCP protocol', () => {
       autoAcceptCurrentPlatformDocuments: false,
       cloudflareEnv: { [mcpRateLimitBindingName]: rateLimiter },
       runtimeConfig: {
-        auth0: { domain: 'https://auth.example.test' },
+        auth0: { domain: options.auth0Domain ?? 'https://auth.example.test' },
         mcp: {
           resourceUrl: 'http://localhost:3000/mcp',
           allowedHostnames: 'localhost,test.example',
@@ -145,7 +156,8 @@ describe('stateless MCP protocol', () => {
         'host': 'localhost',
         'accept': 'application/json, text/event-stream',
         'mcp-protocol-version': '2026-07-28',
-        'mcp-method': method
+        'mcp-method': method,
+        ...(typeof params.name === 'string' ? { 'mcp-name': params.name } : {})
       },
       body: JSON.stringify({
         jsonrpc: '2.0',
@@ -174,17 +186,40 @@ describe('stateless MCP protocol', () => {
 
   type ListedTool = {
     name: string
-    inputSchema: { properties?: { action?: { enum?: string[] } } }
+    inputSchema: Record<string, unknown>
     outputSchema?: Record<string, unknown>
     annotations?: Record<string, unknown>
     securitySchemes?: Array<{ type: string, scopes: string[] }>
     _meta?: Record<string, unknown>
   }
 
-  function actionsFor(tools: ListedTool[], toolName?: string) {
-    const selected = toolName ? tools.filter(tool => tool.name === toolName) : tools
-    return new Set(selected.flatMap(tool => tool.inputSchema.properties?.action?.enum ?? []))
+  type Client = Pick<Awaited<ReturnType<typeof setup>>, 'harness' | 'credential'>
+
+  async function tools({ harness, credential }: Client) {
+    const payload = await rpcPayload(await rpc(harness, credential, {
+      jsonrpc: '2.0', id: 1, method: 'tools/list', params: {}
+    })) as { result: { tools: ListedTool[] } }
+    return payload.result.tools
   }
+
+  async function call({ harness, credential }: Client, name: string, args: Record<string, unknown>) {
+    return await rpcPayload(await rpc(harness, credential, {
+      jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args }
+    }))
+  }
+
+  async function directory(client: Client, domain?: string) {
+    const payload = await call(client, 'discover_actions', { domain }) as {
+      result: { structuredContent: { actions: Record<string, string[]> } }
+    }
+    return payload.result.structuredContent.actions
+  }
+
+  async function actionsFor(client: Client) {
+    return Object.values(await directory(client)).flat()
+  }
+
+  const unavailable = { result: { isError: true, structuredContent: { error: { code: 'mcp_action_not_available' } } } }
 
   test('the Agenda tool accepts the shell flag in structured input', async () => {
     const { harness, credential } = await setup({ eventRole: 'staff' })
@@ -234,7 +269,11 @@ describe('stateless MCP protocol', () => {
     const initializedPayload = await rpcPayload(initialized)
     expect(initialized.status, JSON.stringify(initializedPayload)).toBe(200)
     expect(initializedPayload).toMatchObject({
-      result: { protocolVersion: '2025-11-25', serverInfo: { name: 'codex-events' } }
+      result: {
+        protocolVersion: '2025-11-25',
+        serverInfo: { name: 'codex-events' },
+        instructions: expect.stringContaining('discover_actions')
+      }
     })
 
     const listed = await rpc(harness, credential, { jsonrpc: '2.0', id: 4, method: 'tools/list', params: {} })
@@ -243,8 +282,11 @@ describe('stateless MCP protocol', () => {
     const eventsTool = listPayload.result.tools.find(tool => tool.name === 'events_read')!
     expect(eventsTool.inputSchema).toMatchObject({
       type: 'object',
-      properties: { action: { enum: expect.arrayContaining(['get.events']) }, input: expect.any(Object) }
+      required: ['action', 'input'],
+      additionalProperties: false,
+      properties: { action: { type: 'string' }, input: { type: 'object' } }
     })
+    expect(JSON.stringify(listPayload.result.tools)).not.toContain('get.events')
     expect(eventsTool.outputSchema).toBeUndefined()
     expect(eventsTool.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true })
     expect(eventsTool.securitySchemes).toEqual([{ type: 'oauth2', scopes: [] }])
@@ -256,6 +298,27 @@ describe('stateless MCP protocol', () => {
     expect(called.status).toBe(200)
     expect(await rpcPayload(called)).toMatchObject({ result: { structuredContent: { data: [] } } })
     expect(rateLimiter.limit).toHaveBeenCalledWith({ key: expect.stringContaining('mcp-credential:manual:') })
+  })
+
+  test('discovers and invokes both ChatGPT event reads using 2026 HTTP request metadata', async () => {
+    const { harness, credential } = await setup()
+    for (const [action, tool, input, result] of [
+      ['get.public.events', 'events_read', { query: { page: 1, page_size: 1 } }, { data: [], meta: { page: 1, pageSize: 1 } }],
+      ['get.account.events', 'participation_read', {}, { data: { current: [], past: [] } }]
+    ] as const) {
+      const description = await rpcPayload(await modernRpc(harness, credential, 1, 'tools/call', {
+        name: 'discover_actions', arguments: { action }
+      }))
+      expect(description).toMatchObject({
+        result: { structuredContent: { action, tool, effect: 'read', inputSchema: { type: 'object' } } }
+      })
+      const response = await modernRpc(harness, credential, 2, 'tools/call', {
+        name: tool, arguments: { action, input }
+      })
+      expect(response.headers.get('cache-control')).toBe('private, no-store')
+      expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('private, no-store')
+      expect(await rpcPayload(response)).toMatchObject({ result: { structuredContent: result } })
+    }
   })
 
   test('resolves the MCP actor once per request', async () => {
@@ -272,6 +335,9 @@ describe('stateless MCP protocol', () => {
 
   test('publishes OAuth protected-resource metadata and challenges unauthenticated clients', async () => {
     const { harness } = await setup()
+    const stream = await harness.request('/mcp', { headers: { host: 'localhost', accept: 'text/event-stream' } })
+    expect(stream.status).toBe(405)
+    expect(stream.headers.get('allow')).toBe('POST')
     const metadata = await harness.request('/.well-known/oauth-protected-resource')
     expect(metadata.status).toBe(200)
     expect(await metadata.json()).toEqual({
@@ -281,8 +347,10 @@ describe('stateless MCP protocol', () => {
       scopes_supported: ['mcp']
     })
 
-    const response = await rpc(harness, 'invalid', { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} })
+    const response = await harness.request('/mcp', { method: 'POST', headers: { host: 'localhost' }, body: '{}' })
     expect(response.status).toBe(401)
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('private, no-store')
     expect(response.headers.get('www-authenticate')).toBe(
       'Bearer resource_metadata="http://localhost:3000/.well-known/oauth-protected-resource", scope="mcp"'
     )
@@ -305,8 +373,25 @@ describe('stateless MCP protocol', () => {
     expect((await oauthCredential(harness, { expiresAt: Math.floor(Date.now() / 1000) - 1 })).authenticated).toBeNull()
   })
 
+  test('does not send clients through sign-in again during an Auth0 key service outage', async () => {
+    const { harness } = await setup({ auth0Domain: 'https://unavailable.example.test' })
+    const fixture = await oauthCredential(harness)
+    const originalFetch = globalThis.fetch
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ message: 'private upstream error' }, { status: 503 })))
+    try {
+      const response = await rpc(harness, fixture.credential, { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} })
+      expect(response.status).toBe(503)
+      expect(response.headers.has('www-authenticate')).toBe(false)
+      const error = await response.text()
+      expect(error).toContain('mcp_authentication_unavailable')
+      expect(error).not.toContain('private upstream error')
+    } finally {
+      vi.stubGlobal('fetch', originalFetch)
+    }
+  })
+
   test('uses a valid Auth0 OAuth access token for the same MCP operation pipeline', async () => {
-    const { harness, rateLimiter } = await setup()
+    const { harness, rateLimiter, credential } = await setup()
     const fixture = await oauthCredential(harness)
     const originalFetch = globalThis.fetch
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
@@ -322,7 +407,10 @@ describe('stateless MCP protocol', () => {
       })
       const payload = await rpcPayload(response) as { result: { tools: ListedTool[] } }
       expect(response.status, JSON.stringify(payload)).toBe(200)
-      expect(actionsFor(payload.result.tools, 'participation_upsert')).toContain('patch.account')
+      expect(payload.result.tools).toEqual(await tools({ harness, credential }))
+      const actions = await directory({ harness, credential: fixture.credential }, 'participation')
+      expect(actions.participation_write).toContain('patch.account')
+      expect(actions).not.toHaveProperty('events_read')
       expect(rateLimiter.limit).toHaveBeenCalledWith({
         key: expect.stringContaining('mcp-credential:oauth:mcp_user:codex-test-client')
       })
@@ -330,7 +418,7 @@ describe('stateless MCP protocol', () => {
       const mutation = await rpc(harness, fixture.credential, {
         jsonrpc: '2.0', id: 2, method: 'tools/call',
         params: {
-          name: 'participation_upsert',
+          name: 'participation_write',
           arguments: {
             action: 'patch.account',
             input: { body: { firstName: 'OAuth', familyName: 'User' } }
@@ -348,7 +436,7 @@ describe('stateless MCP protocol', () => {
         entityId: 'codex-test-client',
         metadata: {
           authenticationMethod: 'oauth',
-          toolName: 'participation_upsert',
+          toolName: 'participation_write',
           action: 'patch.account',
           outcome: 'succeeded'
         }
@@ -402,6 +490,7 @@ describe('stateless MCP protocol', () => {
 
     const invalid = await rpc(harness, 'invalid', { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} })
     expect(invalid.status).toBe(401)
+    expect(invalid.headers.get('www-authenticate')).toContain('error="invalid_token"')
 
     const [token] = await harness.database.select().from(mcpAccessTokens)
     await harness.database.update(mcpAccessTokens).set({ expiresAt: '2026-08-12T00:00:00.000Z' }).where(eq(mcpAccessTokens.id, token!.id))
@@ -463,13 +552,18 @@ describe('stateless MCP protocol', () => {
 
   test('re-reads legal consent for discovery and audits mutation attempts without arguments', async () => {
     const { harness, credential } = await setup()
-    const listBefore = await rpcPayload(await rpc(harness, credential, { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} })) as { result: { tools: ListedTool[] } }
-    expect(actionsFor(listBefore.result.tools)).toContain('patch.account')
+    const client = { harness, credential }
+    const saved = await tools(client)
+    expect(await actionsFor(client)).toContain('patch.account')
 
     await harness.database.delete(userPlatformDocumentAcceptances)
-    const listAfter = await rpcPayload(await rpc(harness, credential, { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} })) as { result: { tools: ListedTool[] } }
-    expect(actionsFor(listAfter.result.tools)).not.toContain('patch.account')
-    expect(actionsFor(listAfter.result.tools)).toContain('get.events')
+    expect(await tools(client)).toEqual(saved)
+    const after = await actionsFor(client)
+    expect(after).not.toContain('patch.account')
+    expect(after).toContain('get.events')
+    expect(await call(client, 'participation_write', {
+      action: 'patch.account', input: { body: { firstName: 'Ada', familyName: 'Lovelace' } }
+    })).toMatchObject(unavailable)
 
     await harness.database.insert(userPlatformDocumentAcceptances).values([
       { id: 'accept_privacy_again', userId: 'mcp_user', platformDocumentId: 'privacy_v1', acceptedAt: '2026-08-03T00:00:00.000Z' },
@@ -480,7 +574,7 @@ describe('stateless MCP protocol', () => {
       input: { body: { firstName: '', familyName: '' } }
     }
     const called = await rpcPayload(await rpc(harness, credential, {
-      jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'participation_upsert', arguments: argumentsPayload }
+      jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'participation_write', arguments: argumentsPayload }
     })) as { result: { isError: boolean } }
     expect(called.result.isError).toBe(true)
 
@@ -488,7 +582,7 @@ describe('stateless MCP protocol', () => {
       .where(eq(auditLogs.action, 'mcp.mutation_attempted')).get()
     expect(mutationAudit?.metadata).toMatchObject({
       authenticationMethod: 'manual_token',
-      toolName: 'participation_upsert',
+      toolName: 'participation_write',
       action: 'patch.account',
       outcome: 'failed'
     })
@@ -496,28 +590,53 @@ describe('stateless MCP protocol', () => {
     expect(JSON.stringify(mutationAudit?.metadata)).not.toContain(credential)
   })
 
-  test('re-reads platform roles for discovery on every request', async () => {
-    const { harness, credential } = await setup({ isPlatformAdmin: true })
-    const before = await rpcPayload(await rpc(harness, credential, {
-      jsonrpc: '2.0', id: 1, method: 'tools/list', params: {}
-    })) as { result: { tools: ListedTool[] } }
-    expect(actionsFor(before.result.tools)).toContain('get.platform-admins')
+  test('keeps one saved catalog when an admin loses access and blocks stale descriptions and calls', async () => {
+    const client = await setup({ isPlatformAdmin: true })
+    const saved = await tools(client)
+    const action = 'get.platform-admins'
+    expect(await actionsFor(client)).toContain(action)
+    const name = saved.find(tool => tool.name === 'administration_read')!.name
+    const before = await call(client, name, { action, input: {} })
+    expect(before).toMatchObject({ result: { structuredContent: { data: expect.any(Array) } } })
 
-    await harness.database.update(users).set({ isPlatformAdmin: false }).where(eq(users.id, 'mcp_user'))
-    const after = await rpcPayload(await rpc(harness, credential, {
-      jsonrpc: '2.0', id: 2, method: 'tools/list', params: {}
-    })) as { result: { tools: ListedTool[] } }
-    expect(actionsFor(after.result.tools)).not.toContain('get.platform-admins')
-    expect(actionsFor(after.result.tools)).toContain('patch.account')
+    await client.harness.database.update(users).set({ isPlatformAdmin: false }).where(eq(users.id, 'mcp_user'))
+    expect(await call(client, name, { action, input: {} })).toMatchObject(unavailable)
+    expect(await call(client, 'discover_actions', { action })).toMatchObject(unavailable)
+    expect(await actionsFor(client)).not.toContain(action)
+    expect(await tools(client)).toEqual(saved)
   })
 
-  test('advertises role-aware catalogs for participant, staff, event admin, organizer, and platform admin actors', async () => {
+  test('rejects unknown actions, incorrect tools and missing input without running a write', async () => {
+    const client = await setup()
+    const execute = vi.spyOn(operationExecution, 'executeApplicationOperation')
+    const action = 'patch.account'
+    const input = { body: { firstName: 'Ada', familyName: 'Lovelace' } }
+    for (const name of ['events_write', 'participation_read', 'participation_destructive']) {
+      expect(await call(client, name, { action, input })).toMatchObject(unavailable)
+    }
+    expect(await call(client, 'discover_actions', { action: 'nonexistent' })).toMatchObject(unavailable)
+    expect(await call(client, 'discover_actions', { action, domain: 'events' })).toMatchObject(unavailable)
+    expect(await call(client, 'discover_actions', { action, input })).toMatchObject({ result: { isError: true } })
+    expect(await call(client, 'participation_write', { action })).toMatchObject({ result: { isError: true } })
+    expect(await call(client, 'participation_write', { action, input: { ...input, path: '/api/account' } }))
+      .toMatchObject({ result: { isError: true, structuredContent: { error: { code: 'invalid_request' } } } })
+    expect(execute).not.toHaveBeenCalled()
+  })
+
+  test('checks the exact event even when discovery allows the action on another event', async () => {
+    const client = await setup({ eventRoles: ['event_admin', 'staff'] })
+    const action = 'get.events.by-eventId.roles'
+    expect((await directory(client)).administration_read).toContain(action)
+    const roles = (eventId: string) => call(client, 'administration_read', { action, input: { params: { eventId } } })
+    expect(await roles('mcp_event_event_admin_0')).toMatchObject({ result: { structuredContent: { data: expect.any(Array) } } })
+    expect(await roles('mcp_event_staff_1')).toMatchObject({
+      result: { isError: true, structuredContent: { error: { code: 'event_admin_required' } } }
+    })
+  })
+
+  test('limits action discovery by current platform and event roles', async () => {
     async function toolActions(options: Parameters<typeof setup>[0]) {
-      const { harness, credential } = await setup(options)
-      const payload = await rpcPayload(await rpc(harness, credential, {
-        jsonrpc: '2.0', id: 1, method: 'tools/list', params: {}
-      })) as { result: { tools: ListedTool[] } }
-      return actionsFor(payload.result.tools)
+      return await actionsFor(await setup(options))
     }
 
     const participant = await toolActions({})
@@ -548,74 +667,55 @@ describe('stateless MCP protocol', () => {
     expect(platformAdmin).toContain('get.platform-admins')
   })
 
-  test('keeps exact role catalogs and their serialized context sizes under review', async () => {
-    async function toolCatalog(options: Parameters<typeof setup>[0]) {
-      const { harness, credential } = await setup(options)
-      const payload = await rpcPayload(await rpc(harness, credential, {
-        jsonrpc: '2.0', id: 1, method: 'tools/list', params: {}
-      })) as { result: { tools: ListedTool[] } }
-      const serialized = JSON.stringify(payload.result.tools)
-      return {
-        byteSize: new TextEncoder().encode(serialized).byteLength,
-        toolNames: payload.result.tools.map(tool => tool.name),
-        actions: payload.result.tools.map(tool => ({
-          toolName: tool.name,
-          actions: [...actionsFor([tool])].sort()
-        }))
-      }
-    }
-
-    const catalogs = {
-      participant: await toolCatalog({}),
-      staff: await toolCatalog({ eventRole: 'staff' }),
-      judge: await toolCatalog({ eventRole: 'judge' }),
-      eventAdmin: await toolCatalog({ eventRole: 'event_admin' }),
-      organizer: await toolCatalog({ isEventOrganizer: true }),
-      combined: await toolCatalog({
-        isEventOrganizer: true,
-        eventRoles: ['event_admin', 'judge']
-      }),
-      platformAdmin: await toolCatalog({ isPlatformAdmin: true })
-    }
-    const expectedCombinedActions = [...new Set([
-      ...catalogs.participant.actions.flatMap(tool => tool.actions),
-      ...catalogs.judge.actions.flatMap(tool => tool.actions),
-      ...catalogs.eventAdmin.actions.flatMap(tool => tool.actions),
-      ...catalogs.organizer.actions.flatMap(tool => tool.actions)
-    ])].sort()
-
-    expect(catalogs.combined.actions.flatMap(tool => tool.actions).sort()).toEqual(expectedCombinedActions)
-    expect(catalogs).toMatchSnapshot()
-  })
-
-  test('removes organizer tools on the first discovery after role revocation', async () => {
-    const { harness, credential } = await setup({ isEventOrganizer: true })
-    const before = await rpcPayload(await rpc(harness, credential, {
-      jsonrpc: '2.0', id: 1, method: 'tools/list', params: {}
-    })) as { result: { tools: ListedTool[] } }
-    expect(actionsFor(before.result.tools)).toContain('get.events.builder.catalog')
-    expect(actionsFor(before.result.tools)).toContain('post.events.builder.analyze')
-    expect(actionsFor(before.result.tools)).toContain('post.events')
-
-    await harness.database.update(users)
-      .set({ isEventOrganizer: false })
-      .where(eq(users.id, 'mcp_user'))
-
-    const after = await rpcPayload(await rpc(harness, credential, {
-      jsonrpc: '2.0', id: 2, method: 'tools/list', params: {}
-    })) as { result: { tools: ListedTool[] } }
-    const actionsAfterRevocation = actionsFor(after.result.tools)
-    expect(actionsAfterRevocation).not.toContain('get.events.builder.catalog')
-    expect(actionsAfterRevocation).not.toContain('post.events.builder.analyze')
-    expect(actionsAfterRevocation).not.toContain('post.events')
-  })
-
-  test('exposes builder tools and UI only to event creators and keeps analysis read-only', async () => {
+  test('keeps identical tool definitions across accounts and reviews live action coverage', async () => {
     const participant = await setup()
-    const participantList = await rpcPayload(await rpc(participant.harness, participant.credential, {
-      jsonrpc: '2.0', id: 1, method: 'tools/list', params: {}
-    })) as { result: { tools: ListedTool[] } }
-    const participantActions = actionsFor(participantList.result.tools)
+    const saved = await tools(participant)
+    expect(saved).toHaveLength(14)
+    expect(saved.every(tool => tool.securitySchemes?.[0]?.type === 'oauth2')).toBe(true)
+    const catalogs = {
+      participant: await directory(participant),
+      staff: await compare({ eventRole: 'staff' }),
+      judge: await compare({ eventRole: 'judge' }),
+      eventAdmin: await compare({ eventRole: 'event_admin' }),
+      organizer: await compare({ isEventOrganizer: true }),
+      combined: await compare({ isEventOrganizer: true, eventRoles: ['event_admin', 'judge'] }),
+      platformAdmin: await compare({ isPlatformAdmin: true })
+    }
+
+    async function compare(options: Parameters<typeof setup>[0]) {
+      const client = await setup(options)
+      expect(await tools(client)).toEqual(saved)
+      return await directory(client)
+    }
+
+    const expected = [catalogs.participant, catalogs.judge, catalogs.eventAdmin, catalogs.organizer]
+      .flatMap(actions => Object.values(actions).flat())
+    const combined = Object.values(catalogs.combined).flat().sort()
+    expect(combined).toEqual([...new Set(expected)].sort())
+    expect({
+      toolNames: saved.map(tool => tool.name),
+      byteSize: new TextEncoder().encode(JSON.stringify(saved)).byteLength,
+      catalogs
+    }).toMatchSnapshot()
+  })
+
+  test('uses the saved tools when a participant gains and then loses organizer access', async () => {
+    const client = await setup()
+    const saved = await tools(client)
+    const action = 'get.events.builder.catalog'
+    const tool = saved.find(item => item.name === 'events_read')!.name
+    await client.harness.database.update(users).set({ isEventOrganizer: true }).where(eq(users.id, 'mcp_user'))
+    expect(await actionsFor(client)).toContain(action)
+    const catalog = await call(client, tool, { action, input: {} })
+    expect(catalog).toMatchObject({ result: { structuredContent: { data: expect.any(Object) } } })
+    await client.harness.database.update(users).set({ isEventOrganizer: false }).where(eq(users.id, 'mcp_user'))
+    expect(await call(client, tool, { action, input: {} })).toMatchObject(unavailable)
+    expect(await actionsFor(client)).not.toContain(action)
+  })
+
+  test('limits builder actions to event creators and attaches the UI only to read-only previews', async () => {
+    const participant = await setup()
+    const participantActions = await actionsFor(participant)
     expect(participantActions).not.toContain('get.events.builder.catalog')
     expect(participantActions).not.toContain('post.events.builder.analyze')
     expect(participantActions).not.toContain('post.events')
@@ -623,7 +723,7 @@ describe('stateless MCP protocol', () => {
     const hiddenCall = await rpcPayload(await rpc(participant.harness, participant.credential, {
       jsonrpc: '2.0', id: 2, method: 'tools/call',
       params: {
-        name: 'events_read',
+        name: 'events_preview',
         arguments: { action: 'post.events.builder.analyze', input: { body: {} } }
       }
     }))
@@ -637,16 +737,13 @@ describe('stateless MCP protocol', () => {
 
     for (const options of [{ isEventOrganizer: true }, { isPlatformAdmin: true }]) {
       const creator = await setup(options)
-      const listed = await rpcPayload(await rpc(creator.harness, creator.credential, {
-        jsonrpc: '2.0', id: 3, method: 'tools/list', params: {}
-      })) as { result: { tools: ListedTool[] } }
-      const byName = new Map(listed.result.tools.map(tool => [tool.name, tool]))
-      expect(actionsFor(listed.result.tools, 'events_read')).toContain('get.events.builder.catalog')
-      expect(actionsFor(listed.result.tools, 'events_read')).toContain('post.events.builder.analyze')
-      expect(actionsFor(listed.result.tools, 'events_upsert')).toContain('post.events')
-      expect(byName.get('events_read')?._meta).toEqual({
-        ui: { resourceUri: 'ui://codex-events/event-builder-analysis-v1.html' }
-      })
+      const actions = await directory(creator, 'events')
+      expect(actions.events_read).toContain('get.events.builder.catalog')
+      expect(actions.events_preview).toEqual(['post.events.builder.analyze'])
+      expect(actions.events_write).toContain('post.events')
+      expect((await tools(creator)).filter(tool => tool._meta?.ui)).toMatchObject([{
+        name: 'events_preview', _meta: { ui: { resourceUri: 'ui://codex-events/event-builder-analysis-v1.html' } }
+      }])
 
       const catalog = await rpcPayload(await rpc(creator.harness, creator.credential, {
         jsonrpc: '2.0', id: 31, method: 'tools/call',
@@ -667,7 +764,7 @@ describe('stateless MCP protocol', () => {
       const described = await rpcPayload(await rpc(creator.harness, creator.credential, {
         jsonrpc: '2.0', id: 32, method: 'tools/call',
         params: {
-          name: 'events_upsert',
+          name: 'discover_actions',
           arguments: { action: 'post.events' }
         }
       })) as { result: { structuredContent: { action: string, inputSchema: unknown } } }
@@ -679,7 +776,7 @@ describe('stateless MCP protocol', () => {
       const invalid = await rpcPayload(await rpc(creator.harness, creator.credential, {
         jsonrpc: '2.0', id: 33, method: 'tools/call',
         params: {
-          name: 'events_upsert',
+          name: 'events_write',
           arguments: { action: 'post.events', input: { body: {} } }
         }
       })) as { result: { isError: boolean, structuredContent: { error: { code: string, details: { issues: Array<{ path: string[] }> } } } } }
@@ -691,7 +788,7 @@ describe('stateless MCP protocol', () => {
       const analyzed = await rpcPayload(await rpc(creator.harness, creator.credential, {
         jsonrpc: '2.0', id: 4, method: 'tools/call',
         params: {
-          name: 'events_read',
+          name: 'events_preview',
           arguments: {
             action: 'post.events.builder.analyze',
             input: {
@@ -752,7 +849,7 @@ describe('stateless MCP protocol', () => {
     const mcpPayload = await rpcPayload(await rpc(harness, credential, {
       jsonrpc: '2.0', id: 1, method: 'tools/call',
       params: {
-        name: 'participation_upsert',
+        name: 'participation_write',
         arguments: { action: 'patch.account', input: { body } }
       }
     })) as { result: { structuredContent: { data: { user: Record<string, unknown> } } } }
@@ -766,7 +863,7 @@ describe('stateless MCP protocol', () => {
     expect(accountAudits).toHaveLength(2)
     const mcpAudit = await harness.database.select().from(auditLogs).where(eq(auditLogs.action, 'mcp.mutation_attempted')).get()
     expect(mcpAudit?.metadata).toMatchObject({
-      toolName: 'participation_upsert',
+      toolName: 'participation_write',
       action: 'patch.account',
       outcome: 'succeeded'
     })

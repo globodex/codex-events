@@ -1,5 +1,6 @@
 import 'dotenv/config'
 
+import { mcpOAuthScope, mcpResourceUrl } from '../../shared/http/mcp'
 import { resolveAuth0AccountLinkChallengeSecret } from './generated-secrets'
 
 type CommandMode = 'apply' | 'check'
@@ -53,8 +54,6 @@ interface Auth0Client {
   external_metadata_type?: string
   external_metadata_created_by?: string
   name?: string
-  app_type?: string
-  is_first_party?: boolean
   callbacks?: string[]
   allowed_logout_urls?: string[]
   web_origins?: string[]
@@ -67,6 +66,7 @@ interface Auth0TenantSettings {
   resource_parameter_profile?: string
   authorization_response_iss_parameter_supported?: boolean
   client_id_metadata_document_supported?: boolean
+  client_id_metadata_document_dynamic_registration_supported?: boolean
   flags?: Record<string, boolean | undefined> & {
     enable_dynamic_client_registration?: boolean
   }
@@ -186,7 +186,6 @@ const defaultAuth0AppDisplayName = 'Codex Events'
 const defaultAuth0DatabaseConnectionName = 'Username-Password-Authentication'
 const defaultAuth0GoogleConnectionName = 'google-oauth2'
 const defaultAuth0GithubConnectionName = 'github'
-const defaultMcpScope = 'mcp'
 const defaultBrandingPrimaryColor = '#030213'
 const lightButtonLabelColor = '#ffffff'
 const darkButtonLabelColor = '#030213'
@@ -461,8 +460,7 @@ Environment variables:
 - NUXT_AUTH0_CLIENT_SECRET (required when AUTH0_ACCOUNT_LINK_CHALLENGE_SECRET is omitted)
 - AUTH0_APP_DISPLAY_NAME (default: ${defaultAuth0AppDisplayName})
 - AUTH0_APP_BASE_URL
-- AUTH0_MCP_RESOURCE_IDENTIFIER (default: <AUTH0_APP_BASE_URL>/mcp)
-- AUTH0_MCP_SCOPE (default: ${defaultMcpScope})
+- NUXT_MCP_RESOURCE_URL (default: <AUTH0_APP_BASE_URL>/mcp)
 - AUTH0_MCP_CLIENT_METADATA_URLS (comma- or whitespace-separated trusted HTTPS CIMD URLs)
 - AUTH0_LOGIN_URI (required when AUTH0_APP_BASE_URL is not https; must be https)
 - AUTH0_CUSTOM_DOMAIN (default: auth.<AUTH0_APP_BASE_URL host> when AUTH0_APP_BASE_URL is https)
@@ -802,6 +800,13 @@ export function resolveConfig(environment: NodeJS.ProcessEnv): TenantConfig {
   )
 
   const normalizedAppBaseUrl = normalizeUrlString(appBaseUrl)
+  const mcpResourceIdentifier = mcpResourceUrl(firstDefinedValue(
+    environment.NUXT_MCP_RESOURCE_URL,
+    `${normalizedAppBaseUrl}/mcp`
+  ))
+  if (!mcpResourceIdentifier) {
+    throw new Error('NUXT_MCP_RESOURCE_URL must be the canonical HTTPS /mcp URL or a local loopback URL.')
+  }
   const inferredLoginUri = normalizedAppBaseUrl.startsWith('https://')
     ? `${normalizedAppBaseUrl}/auth/login`
     : ''
@@ -838,11 +843,8 @@ export function resolveConfig(environment: NodeJS.ProcessEnv): TenantConfig {
     ),
     appDisplayName: firstDefinedValue(environment.AUTH0_APP_DISPLAY_NAME, defaultAuth0AppDisplayName),
     appBaseUrl: normalizedAppBaseUrl,
-    mcpResourceIdentifier: normalizeUrlString(firstDefinedValue(
-      environment.AUTH0_MCP_RESOURCE_IDENTIFIER,
-      `${normalizedAppBaseUrl}/mcp`
-    )),
-    mcpScope: firstDefinedValue(environment.AUTH0_MCP_SCOPE, defaultMcpScope),
+    mcpResourceIdentifier,
+    mcpScope: mcpOAuthScope,
     mcpClientMetadataUrls: parseMcpClientMetadataUrls(environment.AUTH0_MCP_CLIENT_METADATA_URLS),
     databaseConnectionName: firstDefinedValue(environment.AUTH0_DATABASE_CONNECTION_NAME, defaultAuth0DatabaseConnectionName),
     googleConnectionName: firstDefinedValue(environment.AUTH0_GOOGLE_CONNECTION_NAME),
@@ -900,17 +902,13 @@ export function buildMcpDefaultClientGrant(config: Pick<TenantConfig, 'mcpResour
   }
 }
 
-export function buildMcpTenantSettings() {
+function buildMcpTenantSettings() {
   return {
     resource_parameter_profile: 'compatibility',
     authorization_response_iss_parameter_supported: true,
     client_id_metadata_document_supported: true,
     flags: { enable_dynamic_client_registration: false }
   }
-}
-
-export function buildMcpTenantSettingsUpdate(_current: Auth0TenantSettings) {
-  return buildMcpTenantSettings()
 }
 
 function buildExpectedConsentText() {
@@ -1192,16 +1190,21 @@ async function getTenantSettings(config: TenantConfig, token: string) {
   return await response.json() as Auth0TenantSettings
 }
 
-async function ensureMcpTenantSettings(config: TenantConfig, token: string, mode: CommandMode, failures: string[]) {
+export async function ensureMcpTenantSettings(config: TenantConfig, token: string, mode: CommandMode, failures: string[]) {
   const settings = await getTenantSettings(config, token)
   const expected = buildMcpTenantSettings()
   const hasExpectedSettings = settings.resource_parameter_profile === expected.resource_parameter_profile
     && settings.authorization_response_iss_parameter_supported === expected.authorization_response_iss_parameter_supported
     && settings.client_id_metadata_document_supported === expected.client_id_metadata_document_supported
+    && settings.client_id_metadata_document_dynamic_registration_supported !== true
     && settings.flags?.enable_dynamic_client_registration === false
 
   if (mode === 'apply' && !hasExpectedSettings) {
-    const update = buildMcpTenantSettingsUpdate(settings)
+    // Auth0 rejects even a false value on tenants without dynamic CIMD support.
+    const update: Auth0TenantSettings = expected
+    if (settings.client_id_metadata_document_dynamic_registration_supported) {
+      update.client_id_metadata_document_dynamic_registration_supported = false
+    }
     await auth0ManagementRequest(config, token, '/api/v2/tenants/settings', {
       method: 'PATCH',
       body: JSON.stringify(update)
@@ -1220,6 +1223,9 @@ async function ensureMcpTenantSettings(config: TenantConfig, token: string, mode
   }
   if (verified.client_id_metadata_document_supported !== true) {
     failures.push('Auth0 client ID metadata documents are not enabled.')
+  }
+  if (verified.client_id_metadata_document_dynamic_registration_supported) {
+    failures.push('Auth0 automatic CIMD registration is enabled. Only administrator-approved clients may register.')
   }
   if (verified.flags?.enable_dynamic_client_registration !== false) {
     failures.push('Auth0 dynamic client registration is enabled; CIMD-only MCP registration requires it to be disabled.')
@@ -1243,44 +1249,6 @@ async function getMcpCimdClient(config: TenantConfig, token: string, externalCli
   return clients.find(client => client.external_client_id === externalClientId) ?? null
 }
 
-async function getAuth0ClientInventory(config: TenantConfig, token: string) {
-  const response = await auth0ManagementRequest(
-    config,
-    token,
-    '/api/v2/clients?per_page=100&include_totals=true&fields=client_id,name,app_type,is_first_party,external_client_id,external_metadata_type,external_metadata_created_by&include_fields=true',
-    { method: 'GET' }
-  )
-  const payload = await response.json() as { clients?: Auth0Client[], total?: number } | Auth0Client[]
-  return Array.isArray(payload)
-    ? { total: payload.length, clients: payload }
-    : { total: payload.total ?? payload.clients?.length ?? 0, clients: payload.clients ?? [] }
-}
-
-function isStaleCodexDcrClient(client: Auth0Client) {
-  return client.name === 'Codex'
-    && client.external_metadata_type === 'dcr'
-    && client.external_metadata_created_by === 'client'
-}
-
-async function removeStaleCodexDcrClient(config: TenantConfig, token: string, client: Auth0Client) {
-  const grantsResponse = await auth0ManagementRequest(
-    config,
-    token,
-    `/api/v2/client-grants?client_id=${encodeURIComponent(client.client_id)}&per_page=100`,
-    { method: 'GET' }
-  )
-  const grants = await grantsResponse.json() as Auth0ClientGrant[]
-  for (const grant of grants) {
-    await auth0ManagementRequest(config, token, `/api/v2/client-grants/${encodeURIComponent(grant.id)}`, {
-      method: 'DELETE'
-    })
-  }
-  await auth0ManagementRequest(config, token, `/api/v2/clients/${encodeURIComponent(client.client_id)}`, {
-    method: 'DELETE'
-  })
-  console.log(`Removed stale Codex dynamic-registration client ${client.client_id}.`)
-}
-
 export async function ensureTrustedMcpCimdClients(
   config: TenantConfig,
   token: string,
@@ -1289,41 +1257,15 @@ export async function ensureTrustedMcpCimdClients(
 ) {
   for (const externalClientId of config.mcpClientMetadataUrls) {
     if (mode === 'apply') {
-      let response: Response
-      try {
-        response = await auth0ManagementRequest(config, token, '/api/v2/clients/cimd/register', {
-          method: 'POST',
-          body: JSON.stringify({ external_client_id: externalClientId })
-        })
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
-        if (message.includes('too_many_entities')) {
-          const inventory = await getAuth0ClientInventory(config, token)
-          console.log(`Auth0 client inventory at CIMD capacity (${inventory.total} clients): ${JSON.stringify(inventory.clients.map(client => ({
-            client_id: client.client_id,
-            name: client.name,
-            app_type: client.app_type,
-            is_first_party: client.is_first_party,
-            external_client_id: client.external_client_id,
-            external_metadata_type: client.external_metadata_type,
-            external_metadata_created_by: client.external_metadata_created_by
-          })))}`)
-          const staleClients = inventory.clients.filter(isStaleCodexDcrClient)
-          for (const staleClient of staleClients) {
-            await removeStaleCodexDcrClient(config, token, staleClient)
-          }
-          if (staleClients.length > 0) {
-            response = await auth0ManagementRequest(config, token, '/api/v2/clients/cimd/register', {
-              method: 'POST',
-              body: JSON.stringify({ external_client_id: externalClientId })
-            })
-          } else {
-            throw error
-          }
-        } else {
-          throw error
+      const response = await auth0ManagementRequest(config, token, '/api/v2/clients/cimd/register', {
+        method: 'POST',
+        body: JSON.stringify({ external_client_id: externalClientId })
+      }).catch((error: unknown) => {
+        if (error instanceof Auth0ManagementRequestError && error.responseBody.includes('too_many_entities')) {
+          throw new Error('Auth0 has reached its client limit. Review registered clients or increase capacity before retrying MCP setup.')
         }
-      }
+        throw error
+      })
       const registration = await response.json() as Auth0CimdRegistrationResponse
 
       if (!registration.client_id

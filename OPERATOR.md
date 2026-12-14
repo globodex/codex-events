@@ -167,6 +167,7 @@ Variable names follow a convention worth knowing:
 | `NUXT_OUTBOUND_EMAIL_FROM_EMAIL`  | Cloudflare | Any address on the domain you onboarded to Cloudflare Email (section 2) — you choose it |
 | `AUTH0_MANAGEMENT_DOMAIN`         | Auth0      | The tenant domain from section 3.1, e.g. `your-tenant.eu.auth0.com`                     |
 | `BASE_DOMAIN`                     | -          | The hostname the app runs on, e.g. `events.example.com`                                 |
+| `AUTH0_MCP_CLIENT_METADATA_URLS`  | Auth0      | Approved HTTPS client IDs for [MCP client setup](#mcp-client-setup), separated by commas or spaces |
 | `NUXT_FIRST_PLATFORM_ADMIN_EMAIL` | -          | Email of the person who will be the first platform admin                                |
 
 Add these only when they apply:
@@ -298,24 +299,11 @@ gateway export disabled, and `exports.PublicCache.cache.enabled=true`, with
 topology or zone rule check is false, stop the release gate and
 remediate the zone/deployment configuration before investigating latency.
 
-The MCP rollout is additive. Migration `0071_mcp_access_tokens.sql` must finish
-before the Worker serving `/mcp` is deployed; the checked-in workflow already
-preserves that ordering. The Auth0 bootstrap creates the MCP resource server,
-`mcp` permission, strict third-party user grant, OAuth discovery settings,
-and domain-level login connection. It imports every configured trusted HTTPS
-Client ID Metadata Document URL through
-Auth0's idempotent CIMD registration endpoint. `/mcp`
-requires a signed Auth0 token for the exact resource audience with a subject and
-client identity. It does not require OIDC or custom API scopes in the token
-scope claim because strict third-party clients may omit them; D1 remains
-authoritative for all application authorization.
-Auth0 RBAC remains disabled for this API because Codex Events evaluates
-platform authorization from D1 after OAuth authentication. The generated
-Wrangler configuration also installs the `MCP_RATE_LIMITER` binding at 120 requests per credential or OAuth
-user/client pair per 60 seconds. Do not enable or route `/mcp` to a Worker
-version that lacks those resources.
-The Worker uses the stateless `agents@0.20.1` handler with
-`@modelcontextprotocol/server@2.0.0` and MCP 2026-07-28.
+Run migration `0071_mcp_access_tokens.sql` before serving `/mcp`. The
+deployment workflow applies D1 migrations, configures the Auth0 resource and
+approved OAuth clients, and installs the `MCP_RATE_LIMITER` binding. The
+limit is 120 requests per minute per manual token or OAuth user and client
+pair. Use the [MCP client setup checks](#mcp-client-setup) after deployment.
 
 The Meetup Call for talks rollout is additive. Migration
 `0072_talk_proposals.sql` and the Talk proposal decision-email Queue must exist
@@ -400,11 +388,11 @@ As the first platform admin, use the platform admin workspace to:
 - The first platform admin can open `/account/platform-settings?tab=platform-admins`.
 - The first platform admin can create an event.
 - MCP Inspector discovers OAuth from `https://<BASE_DOMAIN>/mcp`, uses its
-  administrator-registered CIMD client, completes browser sign-in through Auth0 with PKCE, and can list
-  and call role-appropriate tools.
+  approved client ID, completes browser sign-in through Auth0 with PKCE,
+  and can discover and run an allowed action.
 - ChatGPT hosted connectors and Codex local clients each complete the same
   OAuth resource flow using their own documented client identity and redirect
-  URI; a hosted HTTPS callback is never substituted for a local loopback callback.
+  URI.
 - A signed-in user can also create a manual MCP token in account settings,
   initialize a Streamable HTTP client, revoke the token, and observe that the
   next request is rejected.
@@ -477,9 +465,6 @@ Auth0 and display:
 | `AUTH0_APP_DISPLAY_NAME`              | Name shown in Auth0-hosted login copy. Defaults to `Codex Events`              |
 | `AUTH0_GOOGLE_CONNECTION_NAME`        | Existing Auth0 Google social connection to expose in Universal Login and MCP OAuth |
 | `NUXT_AUTH0_DATABASE_CONNECTION_NAME` | Auth0 database connection name. Defaults to `Username-Password-Authentication` |
-| `AUTH0_MCP_RESOURCE_IDENTIFIER`     | Auth0 MCP API identifier. Defaults to `https://<BASE_DOMAIN>/mcp`               |
-| `AUTH0_MCP_SCOPE`                   | Auth0 MCP API permission. Defaults to `mcp`                                     |
-| `AUTH0_MCP_CLIENT_METADATA_URLS`    | Comma- or whitespace-separated trusted HTTPS Client ID Metadata Document URLs imported into Auth0 |
 
 Outbound email and queues:
 
@@ -522,6 +507,7 @@ Required test variables:
 | `BASE_DOMAIN`                     | Test app hostname                   |
 | `CF_ZONE_NAME`                    | Cloudflare DNS zone name            |
 | `AUTH0_MANAGEMENT_DOMAIN`         | Test Auth0 tenant hostname          |
+| `AUTH0_MCP_CLIENT_METADATA_URLS`  | Approved HTTPS client IDs for the test tenant |
 | `NUXT_FIRST_PLATFORM_ADMIN_EMAIL` | First platform admin email for test |
 | `NUXT_OUTBOUND_EMAIL_FROM_EMAIL`  | Verified test sender address        |
 
@@ -554,17 +540,76 @@ bun run db:migrate:production
 bun run deploy:production
 ```
 
-Run the migration command before the deploy command. After deployment, use MCP
-Inspector to verify protected-resource discovery, CIMD, Authorization Code with
-PKCE, the exact MCP audience, signed subject and client identity, `tools/list`,
-and one representative call. Test configured CIMD clients
-separately with their own metadata URL and declared redirect URI. ChatGPT hosted
-connectors use their MCP-specific HTTPS callback; Codex and Inspector use their
-documented local callbacks. Do not expect OIDC or custom API permissions in a
-strict third-party token's `scope` claim. Use a non-admin test account. Also
-create a fresh short-lived manual token for verification and revoke it
-immediately afterward. Never reuse an operator verification token as an
-application secret.
+Run the migration command before the deploy command.
+
+### MCP client setup
+
+Use the Streamable HTTP URL `https://<BASE_DOMAIN>/mcp`. The Worker and
+Auth0 bootstrap use `NUXT_MCP_RESOURCE_URL` as the exact OAuth resource.
+The GitHub workflows set it from `BASE_DOMAIN`. Auth0 grants interactive
+users the `mcp` permission. A token must identify the user and client and
+include this resource as an audience. Third-party tokens can omit scopes.
+The platform checks permissions in D1.
+
+1. Choose OAuth in the client. Check the exact `client_id` it sends. For
+   Client ID Metadata Documents (CIMD), the ID is an HTTPS URL. Check its
+   owner, declared redirects and token authentication method. Approve only
+   the clients you intend to allow.
+2. Set `AUTH0_MCP_CLIENT_METADATA_URLS` in the matching GitHub environment.
+   Supply at least one approved ID. The deployment imports each with the
+   Auth0 Management API. Dynamic Client Registration (DCR) and automatic
+   CIMD registration stay off. Removing a URL from this variable stops
+   imports. Revoke grants and remove obsolete clients explicitly in Auth0.
+   If a tenant has reached its client limit, review existing registrations
+   or increase capacity before retrying.
+3. Check `/.well-known/oauth-protected-resource` and the issuer's
+   `/.well-known/oauth-authorization-server`. Verify the resource, issuer,
+   authorization and token endpoints and support for S256 proof keys.
+   A POST without a bearer token must return 401 with a
+   `WWW-Authenticate` link to the resource metadata.
+4. Sign in with an ordinary test account using authorization code with
+   Proof Key for Code Exchange (PKCE). Check that `tools/list` returns the
+   [14 definitions](docs/mcp.md#discover-and-call-an-action). Call
+   `discover_actions` and inspect and run `get.public.events` and
+   `get.account.events`. Confirm that an administrator-only action is hidden.
+   Repeat with a fresh manual token in a client that accepts bearer headers.
+   Revoke it and verify that the next call returns 401.
+
+| Client | Metadata document and callback checks |
+| --- | --- |
+| ChatGPT | Check the [shared client ID](https://chatgpt.com/oauth/client.json) or the connection-specific URL shown by ChatGPT. Approve the exact URL in use and its hosted HTTPS redirect. |
+| Codex | Check the [native client ID](https://chatgpt.com/oauth/codex/client.json) or the specific URL sent by the configured client. Verify its local callback. |
+| Pi | Check the [Pi client ID](https://pi.dev/oauth/client.json) and its local callback. |
+| MCP Inspector | Use an approved client that declares the callback for the Inspector session. The hostnames `localhost` and `127.0.0.1` are distinct. |
+
+See [Auth0 CIMD registration](https://auth0.com/docs/get-started/auth0-overview/create-applications/register-applications-with-cimd)
+for tenant requirements. The client IDs above are examples. Deployment
+never registers a client based on its product name.
+
+### Refresh ChatGPT tools
+
+After deploying a change to tool names, schemas, annotations, OAuth metadata
+or the preview resource, refresh the definitions saved by ChatGPT.
+
+- For a [workspace plugin](https://learn.chatgpt.com/docs/enterprise/apps-and-connectors#manage-dynamic-tools),
+  open **Admin console → Plugins → Codex Events → App → Tools** and select
+  **Refresh** next to **Search**. Review the new tools and save the intended
+  access. Enable `discover_actions` for users who need the integration.
+  Review write and destructive tools separately. Enabling a tool allows
+  every action in that group that the user's platform permissions permit,
+  including new actions added to the group.
+- For a [direct custom connection](https://developers.openai.com/plugins/deploy/connect-chatgpt#refresh-metadata),
+  open the connection under **Plugins** and select **Refresh**.
+
+Start a new chat. Ask for the public events and the events on your account.
+The next use of a dynamic connection fetches the latest definitions.
+If ChatGPT reports “Tool not found”, compare the name with `tools/list`
+and check workspace policy. For `mcp_action_not_available`, rediscover the
+account's actions and check roles and document acceptance. For HTTP 401,
+check the token, audience and issuer. For HTTP 503 during authentication,
+check Auth0 key availability and database health. If sign-in fails before token issuance,
+check the exact client ID and redirect in Auth0. Keep credentials and sign-in
+links out of support reports.
 
 ### MCP monitoring
 
@@ -572,7 +617,7 @@ Monitor `/mcp` request counts, latency, HTTP status, sanitized application
 error codes, and `MCP_RATE_LIMITER` outcomes. Alert on sustained authentication
 failures, rate-limit saturation, unexpected internal-error rates, and unusual
 mutation-attempt volume. Mutation audit records may contain authentication
-method, safe token ID or OAuth client reference, tool name, outcome, and
+method, safe token ID or OAuth client reference, tool name, action ID, outcome, and
 timestamp only. Worker logs, analytics, traces, support artifacts, and alerts
 must not contain access or refresh tokens, authorization codes, manual bearer
 credentials, credential hashes, tool arguments, request bodies, or structured

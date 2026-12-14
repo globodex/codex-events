@@ -80,7 +80,9 @@ function isCacheableProtectedGalleryPicture(path: string, body: unknown) {
 }
 
 export function isProtectedApiPath(path: string) {
-  return path.replace(/\/+$/u, '').startsWith('/api/')
+  const normalized = path.replace(/\/+$/u, '')
+  if (normalized === '/mcp') return true
+  return normalized.startsWith('/api/')
     && !isPublicCacheableApiPath(path)
     && !isStaticFrameworkApiPath(path)
 }
@@ -91,7 +93,7 @@ export function applyApiResponseCachePolicy(
 ) {
   const path = getRequestURL(event).pathname.replace(/\/+$/u, '') || '/'
 
-  if (!path.startsWith('/api/')) {
+  if (path !== '/mcp' && !path.startsWith('/api/')) {
     return 'outside_api' as const
   }
 

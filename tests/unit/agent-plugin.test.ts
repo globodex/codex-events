@@ -60,7 +60,9 @@ describe('Agent Plugins v1 package', () => {
 
     expect(skill).toContain('name: codex-events')
     expect(skill).toContain('A missing action means the user does not currently have that capability')
-    expect(skill).toContain('events_upsert')
+    expect(skill).toContain('discover_actions')
+    expect(skill).toContain('events_preview')
+    expect(skill).toContain('events_write')
     expect(skill).toContain('explicitly ask the user to confirm creation')
   })
 })

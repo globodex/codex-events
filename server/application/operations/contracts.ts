@@ -7,7 +7,7 @@ export type StructuredOperationInputComponents = {
 }
 
 export function structuredOperationInputSchema(components: StructuredOperationInputComponents) {
-  return z.object({
+  return z.strictObject({
     ...(components.params ? { params: components.params } : {}),
     ...(components.query ? { query: components.query } : {}),
     ...(components.body ? { body: components.body } : {})

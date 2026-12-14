@@ -331,7 +331,8 @@ A photo uploaded by staff, a judge, an event admin, or a platform admin is a pho
 | Use public discovery tools | Yes | Yes | Yes |
 | Use signed-in structured tools | Only when the same REST operation permits the current actor | Only within current event and lifecycle authority | Only when the same REST operation permits the current actor |
 
-Tool discovery uses current coarse capabilities only. A tool call always
+Tool definitions are the same for every signed-in client. Action discovery
+and selection use current broad capabilities. Execution always
 re-runs the operation's exact user, event, team, assignment, consent, and
 lifecycle guards. OAuth grants and manual-token ownership never grant
 authorization beyond the user's current platform access, and role or

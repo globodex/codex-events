@@ -23,6 +23,8 @@ describe('API response cache policy classifier', () => {
       '/api/public/platform/event-default-background-image'
     ]
     const protectedPaths = [
+      '/mcp',
+      '/mcp/',
       '/api/session',
       '/api/account/overview',
       '/api/admin/events/event-1',

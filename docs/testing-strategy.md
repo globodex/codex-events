@@ -440,10 +440,15 @@ source, snapshots, logs, or audit metadata.
 - Integration tests cover token APIs and account deletion, protocol
   initialize/list/call, protected-resource discovery, OAuth issuer/signature/
   expiry/audience/subject/client validation including scope-less strict-third-party
-  tokens, invalid/expired/revoked manual
+  tokens, temporary key service failures, invalid/expired/revoked manual
   credentials and deleted-owner failures, OAuth subject mapping, current role and consent
   changes, host/origin checks, rate limiting, mutation audits, and
   representative REST/MCP parity across both authentication methods.
+- Save one full tool list and compare it across roles, consent changes and
+  credentials. Snapshot its byte size and each role's live action directory.
+  Exercise description, required inputs, wrong-tool rejection, stale calls,
+  read-only agenda previews and private cache controls. Every eligible
+  action must have a usable input schema and exactly one execution tool.
 - Auth0 configuration tests cover CIMD-only registration, trusted Client ID
   Metadata Document URL validation and idempotent import, domain-level
   connection access, the default third-party user grant for the `mcp`
@@ -457,7 +462,7 @@ source, snapshots, logs, or audit metadata.
 - Test-environment smoke uses MCP Inspector as the protocol baseline and covers
   protected-resource and authorization-server discovery, CIMD, Authorization
   Code with PKCE, token issuance for the exact MCP audience, `tools/list`, and
-  a representative `tools/call`. Separate ChatGPT and Codex checks use their
+  discovery, schema inspection and a read. ChatGPT and Codex checks use their
   own client identities and redirect contracts. A short-lived manual credential
   confirms the secondary authentication path. Smoke evidence records only tool
   names and objective outcomes.

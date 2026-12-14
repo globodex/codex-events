@@ -133,15 +133,13 @@ The repository includes automation for recurring setup and maintenance:
 
 Remote test and production deployments are generated from environment-specific deployment variables, Cloudflare IDs, and runtime settings. Local Cloudflare bindings are documented in `wrangler.jsonc`.
 
-Compatible MCP clients connect to the deployment's `/mcp` endpoint. Auth0
-OAuth is the recommended connection method; named 30-day bearer tokens remain
-available for clients that require a manual credential. OAuth clients use
-administrator-approved HTTPS Client ID Metadata Documents (CIMD), with the
-metadata URL as the client identifier. Only administrator-approved metadata
-documents can create MCP client registrations. Tool discovery
-follows the user's current role, and every call rechecks the same authorization
-and lifecycle rules as the web app. See the [MCP API and security model](docs/mcp.md)
-for the authentication, operation, and audit contract.
+Connect a compatible AI client to `https://<BASE_DOMAIN>/mcp` over Streamable
+HTTP. Use Auth0 OAuth with an approved client or a named 30-day bearer token.
+Clients can save the same 14 tool definitions across a workspace. Start with
+`discover_actions` to see what the signed-in user can do. Each call checks
+the same access and event rules as the web app. See
+[client setup and verification](OPERATOR.md#mcp-client-setup) and the
+[MCP action and security contract](docs/mcp.md#remote-mcp-server).
 
 ## Where It Fits
 

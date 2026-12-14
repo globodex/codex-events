@@ -237,71 +237,42 @@ at-least-once crash-recovery boundary.
 
 ### Local MCP client testing
 
-The local endpoint uses the stateless `agents@0.34.0` handler with
-`@modelcontextprotocol/server@2.4.0` and MCP 2026-07-28.
+Use `bun run test:integration tests/integration/server/mcp/mcp-protocol.test.ts`
+for the signed OAuth and personal-token HTTP flows. The tests use isolated
+keys and D1 fixtures. The full browser suite uses the isolated BDD server.
+Keep real accounts and credentials out of automated tests.
 
-Auth0 OAuth is the recommended remote-client flow. The local deterministic
-environment does not run an authorization server, so use the deployed test
-environment to verify browser authorization with Codex. The protected-resource
-metadata remains locally testable at
-`http://localhost:3000/.well-known/oauth-protected-resource` when Auth0 runtime
-configuration is present.
+For a manual local check, start `bun run dev`, sign in to a local fixture
+account and create a token in **Account settings → MCP connections**. Copy
+it once into the client's bearer credential field. Use the Streamable HTTP
+URL `http://localhost:3000/mcp`. Keep secrets out of URLs, shell history,
+source, logs and screenshots.
 
-For local protocol work, sign in and create a manual token from **Account
-settings → MCP connections**. Copy the full credential when it is shown; only
-a safe prefix remains visible after selecting **Done**. Use
-`http://localhost:3000/mcp` as the Streamable HTTP endpoint and send the
-credential as `Authorization: Bearer <token>`. Do not put credentials in a URL,
-source file, shell history, screenshot, or test fixture.
+1. List tools. Check that `discover_actions` and the domain tools are present.
+2. Follow the [discovery and execution example](docs/mcp.md#discover-and-call-an-action)
+   for `get.account.events`. Inspect `get.public.events` and run it using
+   `events_read` with `input` set to `{"query":{"page":1,"page_size":1}}`.
+3. Change the fixture role and reuse the saved tool definitions. Check that
+   the action list reflects the new role and a revoked action fails immediately.
+4. Revoke the manual token and confirm the next request returns HTTP 401.
 
-Discovery returns at most eight read/upsert macro tools. Each macro's `action`
-enum is filtered for the current actor. Call a macro with only `action` to read
-the exact field schema, or add `input` to execute it. The server validates that
-input against the selected shared operation before running its existing guards
-and business logic.
+The local Agent Plugins v1 package in `agent-plugin/codex-events/` contains
+`plugin.json`, `mcp.json` and `skills/`. Load this directory in the client.
+The package targets localhost and contains no credentials.
 
-The local Agent Plugins v1 package is rooted at
-`agent-plugin/codex-events/`. Its root `plugin.json`, `mcp.json`, and
-`skills/` directory are the portable package; it intentionally has no legacy
-`.codex-plugin/` directory. The checked-in `mcp.json` points only to
-`http://localhost:3000/mcp` and contains no credential. Load that directory as
-a local plugin after starting `bun run dev`, and configure any manual token in
-the client. Refresh the local plugin connection after changing tool descriptors
-or MCP Apps metadata.
+For an interactive OAuth test, use an approved client against
+`https://test.codex-events.com/mcp`. Follow the
+[operator checklist](OPERATOR.md#mcp-client-setup) with an isolated test
+account. A local fixture login does not test the hosted OAuth flow. To open
+MCP Inspector, run `bunx @modelcontextprotocol/inspector --web` and use the
+callback declared by the approved client. Test ChatGPT, Codex and Pi
+separately with their own metadata documents.
 
-Use MCP Inspector against the deployed test endpoint for the protocol and OAuth
-baseline. Configure `https://test.codex-events.com/mcp` as Streamable HTTP and
-complete its OAuth flow with its administrator-registered CIMD client and use
-Authorization Code with PKCE. Verify discovery, token issuance for the exact
-resource, the role-filtered tool list, and one read-only call. Open the web UI
-with the same hostname used by its registered callback: `http://localhost:6274`
-uses `http://localhost:6274/oauth/callback`, while `http://127.0.0.1:6274` is a
-different redirect URI and requires a separate registration. Its CLI/TUI
-callback defaults to `http://127.0.0.1:6276/oauth/callback`.
-
-```bash
-bunx @modelcontextprotocol/inspector --web
-```
-
-Repeat Inspector protocol checks with a manual bearer credential when changing
-the secondary authentication path. Revoke that token in account settings and
-confirm the next request is rejected.
-
-For Codex against the test deployment, add the Streamable HTTP MCP URL without
-a manual bearer token. Codex opens Authorization Code with PKCE and returns to
-the server-specific local callback it derives from its configured callback
-base. Register that exact derived redirect in the client's CIMD document and
-have the document URL administrator-registered in Auth0. Verify the exact MCP audience, the
-signed subject and client identity, `tools/list`, and one read-only call. Do not
-expect strict third-party Auth0 access tokens to contain OIDC scopes or support
-`/userinfo`.
-
-For a ChatGPT hosted connector, use the MCP-specific CIMD URL and the HTTPS
-`https://chatgpt.com/connector/oauth/{callback_id}` redirect shown in ChatGPT.
-Add that metadata URL to test `AUTH0_MCP_CLIENT_METADATA_URLS`, deploy test so
-Auth0 imports it, and verify the hosted flow separately. Never reuse the
-ChatGPT client identity for a Codex or Inspector loopback test. The repository
-stores neither OAuth credentials nor a permanent development token.
+Review the protocol snapshot when a domain, effect or capability changes.
+The tool names and serialized size stay fixed for new actions in existing
+groups. Check the per-role directories before accepting a snapshot update.
+When you intentionally change the tool definitions, update the local plugin
+skill and refresh the connection after deployment.
 
 When a shared structured operation changes its serialized response, run
 `bun run mcp:generate-output-schemas`. The generator derives the exact MCP

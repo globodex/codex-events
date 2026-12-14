@@ -49,6 +49,14 @@ export async function findPlatformUserByAuth0Subject(
   return result?.user ?? null
 }
 
+export function platformUserWithConsentFields(database: AppDatabase) {
+  const count = buildCurrentPlatformDocumentAcceptanceCountQuery(database, users.id)
+  return {
+    user: users,
+    hasAcceptedCurrentPlatformDocuments: sql<number>`case when ${count} = ${platformDocumentTypes.length} then 1 else 0 end`
+  }
+}
+
 export async function findPlatformUserByAuth0SubjectWithConsent(
   database: AppDatabase,
   auth0Subject: string
@@ -56,12 +64,8 @@ export async function findPlatformUserByAuth0SubjectWithConsent(
   user: PlatformUserRecord
   hasAcceptedCurrentPlatformDocuments: boolean
 } | null> {
-  const acceptedDocumentCount = buildCurrentPlatformDocumentAcceptanceCountQuery(database, users.id)
   const result = await database
-    .select({
-      user: users,
-      hasAcceptedCurrentPlatformDocuments: sql<number>`case when ${acceptedDocumentCount} = ${platformDocumentTypes.length} then 1 else 0 end`
-    })
+    .select(platformUserWithConsentFields(database))
     .from(userAuthIdentities)
     .innerJoin(users, eq(userAuthIdentities.userId, users.id))
     .where(and(

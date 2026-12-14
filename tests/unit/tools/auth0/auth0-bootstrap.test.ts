@@ -7,6 +7,7 @@ import {
   buildUniversalLoginPageTemplate,
   ensureEmailCodeLogin,
   ensureMcpDomainConnections,
+  ensureMcpTenantSettings,
   ensureTrustedMcpCimdClients,
   ensureUniversalLogin,
   isAuth0DefaultBrandingThemeUnavailable,
@@ -125,50 +126,39 @@ describe('auth0 bootstrap config', () => {
     }
   })
 
-  test('removes stale Codex DCR clients and retries CIMD registration at capacity', async () => {
-    const externalClientId = 'https://chatgpt.com/oauth/codex/test/client.json'
-    const calls: Array<{ url: string, method: string }> = []
-    const fetchMock = vi.fn().mockImplementation(async (input: string | URL, init?: RequestInit) => {
-      const url = String(input)
-      const method = init?.method ?? 'GET'
-      calls.push({ url, method })
-      if (url.endsWith('/api/v2/clients/cimd/register') && calls.filter(call => call.url.endsWith('/api/v2/clients/cimd/register')).length === 1) {
-        return new Response(JSON.stringify({ statusCode: 403, error: 'Forbidden', message: 'You reached the limit of entities of this type for this tenant.', errorCode: 'too_many_entities' }), {
-          status: 403,
-          headers: { 'content-type': 'application/json' }
-        })
-      }
-      if (url.includes('/api/v2/clients?per_page=100')) {
-        return new Response(JSON.stringify({ total: 1, clients: [{
-          client_id: 'tpc_stale_codex',
-          name: 'Codex',
-          external_metadata_type: 'dcr',
-          external_metadata_created_by: 'client'
-        }] }), { status: 200, headers: { 'content-type': 'application/json' } })
-      }
-      if (url.includes('/api/v2/client-grants?client_id=tpc_stale_codex')) {
-        return new Response(JSON.stringify([{ id: 'grant-stale', audience: 'https://example.test' }]), { status: 200, headers: { 'content-type': 'application/json' } })
-      }
-      if (method === 'DELETE') {
-        return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } })
-      }
-      return new Response(JSON.stringify({
-        client_id: 'tpc_test',
-        mapped_fields: { external_client_id: externalClientId },
-        validation: { valid: true, violations: [] }
-      }), { status: 200, headers: { 'content-type': 'application/json' } })
-    })
+  test('stops at tenant capacity without deleting clients or grants', async () => {
+    const fetchMock = vi.fn(async () => Response.json({ errorCode: 'too_many_entities' }, { status: 403 }))
     vi.stubGlobal('fetch', fetchMock)
+    await expect(ensureTrustedMcpCimdClients(resolveConfig(createAuth0BootstrapEnvironment()), 'management-token', 'apply', []))
+      .rejects.toThrow('client limit')
+    expect(fetchMock).toHaveBeenCalledOnce()
+  })
 
+  test.each([true, undefined])('disables automatic registration and verifies tenant settings when dynamic CIMD is %s', async (dynamic) => {
+    const settings = {
+      resource_parameter_profile: 'compatibility',
+      authorization_response_iss_parameter_supported: true,
+      client_id_metadata_document_supported: true,
+      client_id_metadata_document_dynamic_registration_supported: dynamic,
+      flags: { enable_dynamic_client_registration: !dynamic }
+    }
+    const calls: RequestInit[] = []
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      calls.push(init)
+      if (init.method === 'PATCH') Object.assign(settings, JSON.parse(String(init.body)))
+      return Response.json(settings)
+    })
+    const config = resolveConfig(createAuth0BootstrapEnvironment({ NUXT_MCP_RESOURCE_URL: 'https://tools.example.test/mcp' }))
+    expect(config.mcpResourceIdentifier).toBe('https://tools.example.test/mcp')
     const failures: string[] = []
-    await ensureTrustedMcpCimdClients(resolveConfig(createAuth0BootstrapEnvironment()), 'management-token', 'apply', failures)
-
+    await ensureMcpTenantSettings(config, 'management-token', 'apply', failures)
+    await ensureMcpTenantSettings(config, 'management-token', 'apply', failures)
     expect(failures).toEqual([])
-    expect(calls.filter(call => call.method === 'DELETE').map(call => call.url)).toEqual([
-      'https://codex-events-test.eu.auth0.com/api/v2/client-grants/grant-stale',
-      'https://codex-events-test.eu.auth0.com/api/v2/clients/tpc_stale_codex'
-    ])
-    expect(calls.filter(call => call.url.endsWith('/api/v2/clients/cimd/register'))).toHaveLength(2)
+    expect(calls.map(call => call.method)).toEqual(['GET', 'PATCH', 'GET', 'GET'])
+    const patch = JSON.parse(String(calls[1]?.body))
+    expect(patch.flags.enable_dynamic_client_registration).toBe(false)
+    if (dynamic) expect(patch.client_id_metadata_document_dynamic_registration_supported).toBe(false)
+    else expect(patch).not.toHaveProperty('client_id_metadata_document_dynamic_registration_supported')
   })
 
   test('checks that trusted metadata is an administrator-managed CIMD client', async () => {

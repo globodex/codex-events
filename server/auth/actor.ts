@@ -1,12 +1,10 @@
 import type { H3Event } from 'h3'
-import { users } from '#server/database/schema'
-import { and, eq, isNull } from 'drizzle-orm'
+import type { users } from '#server/database/schema'
 
 import { getDatabase } from '#server/database/client'
 import { ApiError } from '#server/http/api-error'
 import { findPlatformUserByAuth0SubjectWithConsent } from '#server/domains/accounts/auth-identities'
 import { canCreateFirstPlatformAdminSetupAccount } from '#server/domains/platform/admins'
-import { hasAcceptedCurrentPlatformDocuments } from '#server/domains/platform/documents'
 import { measureRequestPhase } from '#server/http/request-timing'
 
 interface SessionUserProfile {
@@ -201,27 +199,18 @@ export async function getRequestActor(event: H3Event): Promise<RequestActor> {
   return await event.context.requestActor
 }
 
-export async function resolveMcpPlatformActor(event: H3Event, userId: string): Promise<PlatformActor> {
-  const database = getDatabase(event)
-  const platformUser = await database.select().from(users)
-    .where(and(eq(users.id, userId), isNull(users.deletedAt)))
-    .get()
-
-  if (!platformUser) {
-    throw new ApiError({
-      statusCode: 401,
-      code: 'invalid_mcp_credential',
-      message: 'The MCP access credential is invalid.'
-    })
-  }
-
+export function resolveMcpPlatformActor(
+  platformUser: PlatformUserRecord,
+  hasAcceptedCurrentPlatformDocuments: boolean,
+  subject: string
+): PlatformActor {
   return buildPlatformActor({
-    sub: platformUser.auth0Subject,
+    sub: subject,
     email: platformUser.email,
     email_verified: true,
     name: platformUser.displayName,
     githubProfileUrl: platformUser.githubProfileUrl
-  }, platformUser, await hasAcceptedCurrentPlatformDocuments(database, platformUser.id))
+  }, platformUser, hasAcceptedCurrentPlatformDocuments)
 }
 
 export async function requireAuthenticatedActor(event: H3Event) {
