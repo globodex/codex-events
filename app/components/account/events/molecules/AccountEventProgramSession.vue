@@ -41,7 +41,7 @@ const summaryAttributes = computed(() => props.session.room
   ? {
       'color': 'neutral',
       'variant': 'ghost',
-      'class': 'h-auto w-full min-w-0 flex-col items-start justify-start gap-1 whitespace-normal rounded-xl px-3 py-2.5 text-left hover:bg-primary/5 focus-visible:ring-inset',
+      'class': 'h-auto w-full min-w-0 grow flex-col items-start justify-start gap-1 whitespace-normal rounded-xl px-3 py-2.5 text-left hover:bg-primary/5 focus-visible:ring-inset',
       'aria-label': accessibleLabel.value,
       'aria-pressed': props.selected,
       'onClick': () => emit('select', props.session)

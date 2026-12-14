@@ -6,6 +6,7 @@ Feature: Parallel event agenda
     And the event has open rooms on "Upper floor"
     When I open the Agenda tab from my event overview
     Then both tracks should show their sessions at the same start time
+    And longer agenda blocks should have taller cards with equal gaps
     When I select each session in the program
     Then the floor plan should highlight the selected room
     When I explore the "Upper floor" using the map

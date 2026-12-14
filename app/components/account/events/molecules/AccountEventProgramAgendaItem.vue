@@ -27,7 +27,7 @@ const summaryAttributes = computed(() => props.roomName
   ? {
       'color': 'neutral',
       'variant': 'ghost',
-      'class': 'h-auto w-full min-w-0 flex-col items-start justify-start gap-1 whitespace-normal rounded-xl px-3 py-2.5 text-left font-normal hover:bg-primary/5 focus-visible:ring-inset',
+      'class': 'h-auto w-full min-w-0 flex-col items-start justify-start gap-1 whitespace-normal rounded-xl px-3 py-2.5 text-left font-normal only:grow hover:bg-primary/5 focus-visible:ring-inset',
       'aria-pressed': props.selected,
       'onClick': () => emit('select', props.item.id)
     }

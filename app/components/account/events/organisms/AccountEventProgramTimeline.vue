@@ -105,10 +105,11 @@ const boundaries = computed(() => {
 })
 
 const gridStyle = computed(() => {
-  // Longer sessions get taller rows. A row grows when a session's title needs more lines.
+  // Cards size their own rows. Keep parallel starts apart and leave space for gaps between sessions.
   const rowSizes = boundaries.value.slice(0, -1).map(({ offset, hasSession }, index) => {
+    if (hasSession) return 'minmax(4.5rem, auto)'
     const duration = boundaries.value[index + 1]!.offset - offset
-    return `minmax(${Math.max(hasSession ? 72 : 16, Math.min(duration * 1.2, 150))}px, auto)`
+    return `minmax(clamp(16px, ${duration} * 1.2px, 150px), auto)`
   })
 
   return {
@@ -152,6 +153,7 @@ const outsidePlacements = computed(() => [...outsideGroups.value].map(([offset, 
   offset,
   blocks: items.map(item => ({
     item,
+    minutes: blockSpans.value.get(item.id)!.durationMinutes,
     ...agenda.value.phases.get(`block:${item.id}`)!,
     // The time column shows when a block starts, so a block shows its time range only when it ends later.
     timeRange: item.endsAt && Date.parse(item.endsAt) > Date.parse(item.startsAt)
@@ -175,7 +177,11 @@ const placements = computed(() => trackSessions.value.map(({ session, column }) 
       endsAt: atOffset(end)
     }, false).timeLabel,
     roomName: roomName(session.room),
-    style: { gridColumn: column, gridRow: `${rows.value.get(session.startsAfterMinutes)} / ${rows.value.get(end)}` }
+    style: {
+      '--minutes': session.durationMinutes,
+      'gridColumn': column,
+      'gridRow': `${rows.value.get(session.startsAfterMinutes)} / ${rows.value.get(end)}`
+    }
   }
 }))
 </script>
@@ -260,6 +266,8 @@ const placements = computed(() => trackSessions.value.map(({ session, column }) 
         <AccountEventProgramAgendaItem
           v-for="block in group.blocks"
           :key="block.item.id"
+          class="timeline-card"
+          :style="{ '--minutes': block.minutes }"
           :item="block.item"
           :time-range="block.timeRange"
           :room-name="block.roomName"
@@ -273,6 +281,7 @@ const placements = computed(() => trackSessions.value.map(({ session, column }) 
       <AccountEventProgramSession
         v-for="entry in placements"
         :key="entry.session.id"
+        class="timeline-card"
         :event-id="eventId"
         :session="entry.session"
         :workshop="workshopsBySession.get(entry.session.id)"
@@ -287,3 +296,10 @@ const placements = computed(() => trackSessions.value.map(({ session, column }) 
     </div>
   </div>
 </template>
+
+<style scoped>
+/* Add 1rem per half hour up to three hours. Longer text can always grow the card. */
+.timeline-card {
+  min-height: clamp(4rem, 3rem + var(--minutes) * 1rem / 30, 9rem);
+}
+</style>

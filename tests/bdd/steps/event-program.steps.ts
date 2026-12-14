@@ -84,13 +84,19 @@ Given('the event has two parallel sessions with rooms on {string}', async ({ req
     const eventResponse = await api.get(eventPath)
     await expect(eventResponse).toBeOK()
     const { data: event }: { data: EventRecord } = await eventResponse.json()
-    const agenda = event.agendaItems.filter(item => item.id !== agendaItem.id && item.id !== checkInItem.id)
+    const blocks = [
+      checkInItem,
+      agendaItem,
+      { id: 'bdd-build', title: 'Build together', startsAt: agendaItem.endsAt, endsAt: '2026-11-28T16:45:00.000Z' },
+      { id: 'bdd-meal', title: 'Pizza', startsAt: '2026-11-28T16:45:00.000Z', endsAt: '2026-11-28T17:15:00.000Z' },
+      { id: 'bdd-talks', title: 'Presentations', startsAt: '2026-11-28T17:15:00.000Z', endsAt: '2026-11-28T18:45:00.000Z' }
+    ]
+    const agenda = event.agendaItems.filter(item => !blocks.some(block => block.id === item.id))
     await expect(await api.patch(eventPath, {
       data: {
         agendaItems: [
           ...agenda,
-          { ...checkInItem, displayOrder: agenda.length },
-          { ...agendaItem, displayOrder: agenda.length + 1 }
+          ...blocks.map((block, index) => ({ ...block, displayOrder: agenda.length + index }))
         ]
       }
     })).toBeOK()
@@ -166,6 +172,17 @@ Then('both tracks should show their sessions at the same start time', async ({ p
   const designBounds = (await designSession.boundingBox())!
   expect(buildBounds.y).toBe(designBounds.y)
   expect(buildBounds.x).toBeLessThan(designBounds.x)
+})
+
+Then('longer agenda blocks should have taller cards with equal gaps', async ({ page }) => {
+  const card = (id: string) => page.getByTestId(`program-agenda-item-bdd-${id}`).locator('xpath=..')
+  const build = (await card('build').boundingBox())!
+  const meal = (await card('meal').boundingBox())!
+  const talks = (await card('talks').boundingBox())!
+
+  expect(build.height).toBeGreaterThan(talks.height)
+  expect(talks.height).toBeGreaterThan(meal.height)
+  expect(meal.y - build.y - build.height).toBe(talks.y - meal.y - meal.height)
 })
 
 When('I select each session in the program', async ({ page }) => {
