@@ -199,7 +199,6 @@ type SignupPromptKey = typeof signupPromptKeys[number]
 
 export const requiredManagementApiScopes = [
   'read:clients',
-  'create:clients',
   'update:clients',
   'read:resource_servers',
   'create:resource_servers',
@@ -461,7 +460,7 @@ Environment variables:
 - AUTH0_APP_DISPLAY_NAME (default: ${defaultAuth0AppDisplayName})
 - AUTH0_APP_BASE_URL
 - NUXT_MCP_RESOURCE_URL (default: <AUTH0_APP_BASE_URL>/mcp)
-- AUTH0_MCP_CLIENT_METADATA_URLS (comma- or whitespace-separated trusted HTTPS CIMD URLs)
+- AUTH0_MCP_CLIENT_METADATA_URLS (optional, comma- or whitespace-separated administrator-managed CIMD URLs)
 - AUTH0_LOGIN_URI (required when AUTH0_APP_BASE_URL is not https; must be https)
 - AUTH0_CUSTOM_DOMAIN (default: auth.<AUTH0_APP_BASE_URL host> when AUTH0_APP_BASE_URL is https)
 - AUTH0_DATABASE_CONNECTION_NAME (default: ${defaultAuth0DatabaseConnectionName})
@@ -495,10 +494,6 @@ function splitScopeString(value: string | undefined) {
 
 export function parseMcpClientMetadataUrls(value: string | undefined) {
   const urls = [...new Set((value ?? '').split(/[\s,]+/u).map(candidate => candidate.trim()).filter(Boolean))]
-
-  if (urls.length === 0) {
-    throw new Error('AUTH0_MCP_CLIENT_METADATA_URLS must contain at least one trusted HTTPS Client ID Metadata Document URL.')
-  }
 
   for (const value of urls) {
     let url: URL
@@ -902,13 +897,12 @@ export function buildMcpDefaultClientGrant(config: Pick<TenantConfig, 'mcpResour
   }
 }
 
-function buildMcpTenantSettings() {
-  return {
-    resource_parameter_profile: 'compatibility',
-    authorization_response_iss_parameter_supported: true,
-    client_id_metadata_document_supported: true,
-    flags: { enable_dynamic_client_registration: false }
-  }
+const mcpTenantSettings = {
+  resource_parameter_profile: 'compatibility',
+  authorization_response_iss_parameter_supported: true,
+  client_id_metadata_document_supported: true,
+  client_id_metadata_document_dynamic_registration_supported: true,
+  flags: { enable_dynamic_client_registration: false }
 }
 
 function buildExpectedConsentText() {
@@ -1002,7 +996,10 @@ async function getManagementAccessToken(config: TenantConfig) {
 
   assertManagementAccessTokenScopes({
     accessToken: payload.access_token,
-    responseScope: payload.scope
+    responseScope: payload.scope,
+    requiredScopes: config.mcpClientMetadataUrls.length
+      ? [...requiredManagementApiScopes, 'create:clients']
+      : requiredManagementApiScopes
   })
 
   return payload.access_token
@@ -1190,46 +1187,37 @@ async function getTenantSettings(config: TenantConfig, token: string) {
   return await response.json() as Auth0TenantSettings
 }
 
-export async function ensureMcpTenantSettings(config: TenantConfig, token: string, mode: CommandMode, failures: string[]) {
-  const settings = await getTenantSettings(config, token)
-  const expected = buildMcpTenantSettings()
-  const hasExpectedSettings = settings.resource_parameter_profile === expected.resource_parameter_profile
-    && settings.authorization_response_iss_parameter_supported === expected.authorization_response_iss_parameter_supported
-    && settings.client_id_metadata_document_supported === expected.client_id_metadata_document_supported
-    && settings.client_id_metadata_document_dynamic_registration_supported !== true
-    && settings.flags?.enable_dynamic_client_registration === false
-
-  if (mode === 'apply' && !hasExpectedSettings) {
-    // Auth0 rejects even a false value on tenants without dynamic CIMD support.
-    const update: Auth0TenantSettings = expected
-    if (settings.client_id_metadata_document_dynamic_registration_supported) {
-      update.client_id_metadata_document_dynamic_registration_supported = false
-    }
-    await auth0ManagementRequest(config, token, '/api/v2/tenants/settings', {
-      method: 'PATCH',
-      body: JSON.stringify(update)
-    })
-    console.log('Applied: enabled MCP resource discovery and CIMD; disabled dynamic client registration.')
+function mcpTenantSettingsFailures(settings: Auth0TenantSettings) {
+  const failures: string[] = []
+  if (settings.resource_parameter_profile !== mcpTenantSettings.resource_parameter_profile) {
+    failures.push(`Auth0 resource_parameter_profile is ${settings.resource_parameter_profile ?? 'unset'}, expected compatibility.`)
   }
-
-  const verified = mode === 'apply' && !hasExpectedSettings
-    ? await getTenantSettings(config, token)
-    : settings
-  if (verified.resource_parameter_profile !== expected.resource_parameter_profile) {
-    failures.push(`Auth0 resource_parameter_profile is ${verified.resource_parameter_profile ?? 'unset'}, expected compatibility.`)
-  }
-  if (verified.authorization_response_iss_parameter_supported !== true) {
+  if (settings.authorization_response_iss_parameter_supported !== true) {
     failures.push('Auth0 authorization responses do not include the issuer parameter.')
   }
-  if (verified.client_id_metadata_document_supported !== true) {
+  if (settings.client_id_metadata_document_supported !== true) {
     failures.push('Auth0 client ID metadata documents are not enabled.')
   }
-  if (verified.client_id_metadata_document_dynamic_registration_supported) {
-    failures.push('Auth0 automatic CIMD registration is enabled. Only administrator-approved clients may register.')
+  if (settings.client_id_metadata_document_dynamic_registration_supported !== true) {
+    failures.push('Auth0 must enable automatic CIMD registration.')
   }
-  if (verified.flags?.enable_dynamic_client_registration !== false) {
-    failures.push('Auth0 dynamic client registration is enabled; CIMD-only MCP registration requires it to be disabled.')
+  if (settings.flags?.enable_dynamic_client_registration !== false) {
+    failures.push('Auth0 must disable Dynamic Client Registration (DCR).')
   }
+  return failures
+}
+
+export async function ensureMcpTenantSettings(config: TenantConfig, token: string, mode: CommandMode, failures: string[]) {
+  let issues = mcpTenantSettingsFailures(await getTenantSettings(config, token))
+  if (mode === 'apply' && issues.length) {
+    await auth0ManagementRequest(config, token, '/api/v2/tenants/settings', {
+      method: 'PATCH',
+      body: JSON.stringify(mcpTenantSettings)
+    })
+    issues = mcpTenantSettingsFailures(await getTenantSettings(config, token))
+  }
+  failures.push(...issues)
+  if (!issues.length) console.log('Verified MCP resource discovery, automatic CIMD registration and disabled DCR.')
 }
 
 function cimdClientMatches(client: Auth0Client, externalClientId: string) {

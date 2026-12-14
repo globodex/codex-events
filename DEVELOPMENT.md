@@ -124,8 +124,8 @@ These commands enforce required Auth0 tenant configuration:
 - signup prompt consent text/partials cleared so platform consent stays app-owned at `/account/register`
 - post-login Action deployment and trigger binding for consent claims and Auth0 account linking
 - a default third-party user grant for the MCP API permission without post-login scope mutation
-- administrator-approved CIMD-only registration for standards-compliant MCP clients
-- administrator-managed import of configured trusted HTTPS Client ID Metadata Document URLs
+- automatic registration from HTTPS Client ID Metadata Documents (CIMD) with Dynamic Client Registration (DCR) disabled
+- metadata refresh for any explicitly configured administrator-managed clients
 - optional promotion of the configured Google social connection to a domain-level connection for the web application and strict third-party MCP OAuth clients
 - required callback/logout/origin URL inclusion on the Auth0 application
 - default login URI (`initiate_login_uri`) for password-reset return routing
@@ -135,7 +135,9 @@ These commands enforce required Auth0 tenant configuration:
 The checked-in bootstrap does not create a Google connection or handle its provider credentials. Create the connection in Auth0 first; when `AUTH0_GOOGLE_CONNECTION_NAME` is set, the bootstrap verifies that it uses the `google-oauth2` strategy and makes it domain-level without reading or replacing its credential options.
 If a tenant lacks the paid Universal Login page-template feature, the bootstrap now warns and skips page-template-dependent login prompt customization instead of failing outright. Custom domains, branding, client URLs, and Actions remain required and still fail on drift or API errors.
 
-The script reads explicit tenant automation variables: `AUTH0_MANAGEMENT_DOMAIN`, `AUTH0_MGMT_CLIENT_ID`, `AUTH0_MGMT_CLIENT_SECRET`, `NUXT_AUTH0_CLIENT_ID`, `AUTH0_APP_BASE_URL`, and `AUTH0_MCP_CLIENT_METADATA_URLS` are required. The metadata setting accepts comma- or whitespace-separated trusted HTTPS Client ID Metadata Document URLs and is reconciled through Auth0's idempotent CIMD import endpoint. `AUTH0_ACCOUNT_LINK_CHALLENGE_SECRET` defaults to the same generated value as `NUXT_AUTH0_ACCOUNT_LINK_CHALLENGE_SECRET` when it is omitted. `AUTH0_CUSTOM_DOMAIN` defaults to `auth.<AUTH0_APP_BASE_URL host>` when `AUTH0_APP_BASE_URL` is HTTPS. `AUTH0_DATABASE_CONNECTION_NAME` defaults to `Username-Password-Authentication`. `AUTH0_GOOGLE_CONNECTION_NAME` is optional and names an existing Auth0 Google connection to expose to both the app and third-party MCP clients.
+The script requires `AUTH0_MANAGEMENT_DOMAIN`, `AUTH0_MGMT_CLIENT_ID`, `AUTH0_MGMT_CLIENT_SECRET`, `NUXT_AUTH0_CLIENT_ID` and `AUTH0_APP_BASE_URL`. Leave `AUTH0_MCP_CLIENT_METADATA_URLS` empty for automatic registration. See [MCP client setup](OPERATOR.md#mcp-client-setup) for refreshing administrator-managed clients.
+
+`AUTH0_ACCOUNT_LINK_CHALLENGE_SECRET` defaults to the same generated value as `NUXT_AUTH0_ACCOUNT_LINK_CHALLENGE_SECRET` when it is omitted. `AUTH0_CUSTOM_DOMAIN` defaults to `auth.<AUTH0_APP_BASE_URL host>` when `AUTH0_APP_BASE_URL` is HTTPS. `AUTH0_DATABASE_CONNECTION_NAME` defaults to `Username-Password-Authentication`. `AUTH0_GOOGLE_CONNECTION_NAME` is optional and names an existing Auth0 Google connection to expose to both the app and third-party MCP clients.
 `AUTH0_LOGIN_URI` is mandatory whenever `AUTH0_APP_BASE_URL` is not HTTPS, and must always be an HTTPS URL.
 When `AUTH0_APP_BASE_URL` is HTTPS and explicit branding URLs are omitted, the bootstrap defaults to `${AUTH0_APP_BASE_URL}/auth0/codex-events-wordmark.svg` for the Auth0 wordmark and `${AUTH0_APP_BASE_URL}/favicon.ico` for the favicon.
 
@@ -260,12 +262,12 @@ The local Agent Plugins v1 package in `agent-plugin/codex-events/` contains
 `plugin.json`, `mcp.json` and `skills/`. Load this directory in the client.
 The package targets localhost and contains no credentials.
 
-For an interactive OAuth test, use an approved client against
+For an interactive OAuth test, use a new CIMD client against
 `https://test.codex-events.com/mcp`. Follow the
 [operator checklist](OPERATOR.md#mcp-client-setup) with an isolated test
 account. A local fixture login does not test the hosted OAuth flow. To open
 MCP Inspector, run `bunx @modelcontextprotocol/inspector --web` and use the
-callback declared by the approved client. Test ChatGPT, Codex and Pi
+callback declared in its metadata. Test ChatGPT, Codex and Pi
 separately with their own metadata documents.
 
 Review the protocol snapshot when a domain, effect or capability changes.

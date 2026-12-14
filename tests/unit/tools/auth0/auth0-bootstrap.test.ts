@@ -90,7 +90,7 @@ describe('auth0 bootstrap config', () => {
       'https://chatgpt.com/oauth/codex/two/client.json'
     ])
 
-    expect(() => parseMcpClientMetadataUrls('')).toThrow('must contain at least one')
+    expect(parseMcpClientMetadataUrls('')).toEqual([])
     expect(() => parseMcpClientMetadataUrls('http://chatgpt.com/client.json')).toThrow('invalid trusted CIMD URL')
     expect(() => parseMcpClientMetadataUrls('https://user:pass@chatgpt.com/client.json')).toThrow('invalid trusted CIMD URL')
     expect(() => parseMcpClientMetadataUrls('https://chatgpt.com/client.json#fragment')).toThrow('invalid trusted CIMD URL')
@@ -134,13 +134,13 @@ describe('auth0 bootstrap config', () => {
     expect(fetchMock).toHaveBeenCalledOnce()
   })
 
-  test.each([true, undefined])('disables automatic registration and verifies tenant settings when dynamic CIMD is %s', async (dynamic) => {
+  test.each([false, undefined, true])('enables automatic registration without a client list when dynamic CIMD starts at %s', async (dynamic) => {
     const settings = {
       resource_parameter_profile: 'compatibility',
       authorization_response_iss_parameter_supported: true,
       client_id_metadata_document_supported: true,
       client_id_metadata_document_dynamic_registration_supported: dynamic,
-      flags: { enable_dynamic_client_registration: !dynamic }
+      flags: { enable_dynamic_client_registration: dynamic === true }
     }
     const calls: RequestInit[] = []
     vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
@@ -148,17 +148,40 @@ describe('auth0 bootstrap config', () => {
       if (init.method === 'PATCH') Object.assign(settings, JSON.parse(String(init.body)))
       return Response.json(settings)
     })
-    const config = resolveConfig(createAuth0BootstrapEnvironment({ NUXT_MCP_RESOURCE_URL: 'https://tools.example.test/mcp' }))
+    const { AUTH0_MCP_CLIENT_METADATA_URLS: _urls, ...env } = createAuth0BootstrapEnvironment()
+    const config = resolveConfig({ ...env, NUXT_MCP_RESOURCE_URL: 'https://tools.example.test/mcp' })
     expect(config.mcpResourceIdentifier).toBe('https://tools.example.test/mcp')
     const failures: string[] = []
     await ensureMcpTenantSettings(config, 'management-token', 'apply', failures)
+    await ensureTrustedMcpCimdClients(config, 'management-token', 'apply', failures)
     await ensureMcpTenantSettings(config, 'management-token', 'apply', failures)
+    await ensureMcpTenantSettings(config, 'management-token', 'check', failures)
     expect(failures).toEqual([])
-    expect(calls.map(call => call.method)).toEqual(['GET', 'PATCH', 'GET', 'GET'])
-    const patch = JSON.parse(String(calls[1]?.body))
-    expect(patch.flags.enable_dynamic_client_registration).toBe(false)
-    if (dynamic) expect(patch.client_id_metadata_document_dynamic_registration_supported).toBe(false)
-    else expect(patch).not.toHaveProperty('client_id_metadata_document_dynamic_registration_supported')
+    expect(calls.map(call => call.method)).toEqual(['GET', 'PATCH', 'GET', 'GET', 'GET'])
+    expect(JSON.parse(String(calls[1]?.body))).toEqual({
+      resource_parameter_profile: 'compatibility',
+      authorization_response_iss_parameter_supported: true,
+      client_id_metadata_document_supported: true,
+      client_id_metadata_document_dynamic_registration_supported: true,
+      flags: { enable_dynamic_client_registration: false }
+    })
+  })
+
+  test('reports missing automatic CIMD and open DCR on check and after an ineffective update', async () => {
+    const fetchMock = vi.fn(async () => Response.json({
+      resource_parameter_profile: 'compatibility',
+      authorization_response_iss_parameter_supported: true,
+      client_id_metadata_document_supported: true,
+      flags: { enable_dynamic_client_registration: true }
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const config = resolveConfig(createAuth0BootstrapEnvironment())
+    for (const mode of ['check', 'apply'] as const) {
+      const failures: string[] = []
+      await ensureMcpTenantSettings(config, 'management-token', mode, failures)
+      expect(failures).toEqual([expect.stringContaining('automatic CIMD'), expect.stringContaining('DCR')])
+      expect(fetchMock).toHaveBeenCalledTimes(mode === 'check' ? 1 : 4)
+    }
   })
 
   test('checks that trusted metadata is an administrator-managed CIMD client', async () => {
@@ -551,7 +574,7 @@ describe('auth0 bootstrap config', () => {
   })
 
   test('requires MCP resource, client-grant, and connection management scopes', () => {
-    for (const missing of ['create:clients', 'create:resource_servers', 'create:client_grants', 'update:connections', 'read:connections_options']) {
+    for (const missing of ['update:tenant_settings', 'create:resource_servers', 'create:client_grants', 'update:connections', 'read:connections_options']) {
       const accessToken = createFixtureJwt({
         permissions: requiredManagementApiScopes.filter(scope => scope !== missing)
       })

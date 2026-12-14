@@ -115,12 +115,14 @@ Authorization Code with Proof Key for Code Exchange (PKCE) and the exact
 resource URL. Auth0 owns sign-in, user grants, offline refresh
 and revocation. Codex Events never stores OAuth credentials.
 
-An administrator approves each client's HTTPS Client ID Metadata Document
-(CIMD). The document URL is the client ID. Auth0 imports configured documents
-and verifies the client's own redirect URI. Open Dynamic Client Registration
-(DCR) and automatic CIMD enrollment are disabled. The default third-party
-grant allows users to request the `mcp` permission. Machine-only access is
-denied. Auth0 role-based access control is disabled for this resource.
+The client uses the HTTPS URL of its Client ID Metadata Document (CIMD) as
+its ID. On first use Auth0 fetches and validates the document, checks the
+redirect URI and automatically registers the third-party client. The
+separate Dynamic Client Registration (DCR) endpoint is disabled. The default
+third-party grant lets the client request `mcp` access on behalf of a user.
+The user must sign in and consent before the client can act for them.
+Machine-only access is denied. Auth0 role-based access control is disabled
+for this resource.
 
 The server checks the Auth0 signature, issuer, expiration, resource audience,
 subject and client identity. The subject must map to a platform account.

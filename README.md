@@ -134,7 +134,9 @@ The repository includes automation for recurring setup and maintenance:
 Remote test and production deployments are generated from environment-specific deployment variables, Cloudflare IDs, and runtime settings. Local Cloudflare bindings are documented in `wrangler.jsonc`.
 
 Connect a compatible AI client to `https://<BASE_DOMAIN>/mcp` over Streamable
-HTTP. Use Auth0 OAuth with an approved client or a named 30-day bearer token.
+HTTP. Auth0 automatically registers clients that publish a valid HTTPS Client ID
+Metadata Document (CIMD). Sign in and approve access, or use a named 30-day
+bearer token with a client that accepts one.
 Clients can save the same 14 tool definitions across a workspace. Start with
 `discover_actions` to see what the signed-in user can do. Each call checks
 the same access and event rules as the web app. See

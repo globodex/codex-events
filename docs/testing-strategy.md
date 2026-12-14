@@ -449,8 +449,9 @@ source, snapshots, logs, or audit metadata.
   Exercise description, required inputs, wrong-tool rejection, stale calls,
   read-only agenda previews and private cache controls. Every eligible
   action must have a usable input schema and exactly one execution tool.
-- Auth0 configuration tests cover CIMD-only registration, trusted Client ID
-  Metadata Document URL validation and idempotent import, domain-level
+- Auth0 configuration tests verify automatic CIMD registration without a
+  client list, disabled DCR, detection of settings that fail to persist,
+  optional refresh of administrator-managed metadata, domain-level
   connection access, the default third-party user grant for the `mcp`
   permission, and absence of post-login custom-scope injection.
 - Completeness tests fail for missing or duplicate eligible REST/tool mappings
@@ -462,7 +463,9 @@ source, snapshots, logs, or audit metadata.
 - Test-environment smoke uses MCP Inspector as the protocol baseline and covers
   protected-resource and authorization-server discovery, CIMD, Authorization
   Code with PKCE, token issuance for the exact MCP audience, `tools/list`, and
-  discovery, schema inspection and a read. ChatGPT and Codex checks use their
+  discovery, schema inspection and a read. Start with a valid CIMD client
+  that the tenant has never registered and check that Auth0 asks for consent
+  before granting access. ChatGPT and Codex checks use their
   own client identities and redirect contracts. A short-lived manual credential
   confirms the secondary authentication path. Smoke evidence records only tool
   names and objective outcomes.

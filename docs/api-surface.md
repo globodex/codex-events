@@ -794,12 +794,11 @@ allowlists.
 `GET /.well-known/oauth-protected-resource` publishes the canonical MCP
 resource, Auth0 authorization server, and supported bearer method. An unauthenticated `/mcp` response links to that metadata through
 `WWW-Authenticate`. Auth0 publishes its own authorization-server discovery and
-owns Authorization Code with PKCE, refresh, and revocation. Auth0 uses
-administrator-approved CIMD for standards clients and deployment automation
-idempotently imports configured trusted HTTPS Client ID Metadata Document URLs.
-Unknown metadata URLs are rejected without creating tenant applications. Each
-registered client uses its own redirect URIs. The default third-party user
-grant permits `mcp`. The server validates the signature, issuer, expiry,
+owns Authorization Code with PKCE, consent, refresh, and revocation. Auth0
+registers new clients automatically from a valid HTTPS Client ID Metadata
+Document (CIMD) at the `client_id` URL and checks the requested redirect
+against that document. Dynamic Client Registration (DCR) stays disabled.
+The default third-party user grant permits `mcp`. The server validates the signature, issuer, expiry,
 resource audience, subject and client identity. Strict third-party access
 tokens can omit custom scopes.
 

@@ -78,9 +78,9 @@ This document defines the canonical technology stack for the Codex event platfor
 - Meetup talk proposals and their decision-delivery state remain private canonical data in D1. Cloudflare Queue messages reference proposal records and never make proposal bodies public or synchronize agenda entries.
 - Remote MCP uses `createMcpHandler` from `agents/mcp/server`, creates a fresh
   MCP server for every request, and stores no protocol session. Auth0 owns OAuth
-  grants and credentials. Deployment registers approved HTTPS Client ID
-  Metadata Documents (CIMD) in Auth0. Dynamic Client Registration (DCR)
-  and automatic registration from unapproved documents are disabled.
+  grants and credentials. Auth0 registers third-party clients on first use
+  from HTTPS Client ID Metadata Documents (CIMD). The separate Dynamic
+  Client Registration (DCR) endpoint is disabled. User consent is required.
   Clients can save the fixed tool definitions. Action discovery and execution
   use current D1 permissions. D1 stores only hashes of manual bearer secrets.
 - A dedicated Cloudflare Workers rate-limit binding applies the 120-request per

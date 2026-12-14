@@ -911,12 +911,10 @@ OAuth credentials do not contain platform roles or cached consent, and the
 platform does not persist OAuth access tokens, refresh tokens, or authorization
 codes. The resource validates the signed token's exact audience and Auth0
 subject; platform permissions come from the live user record rather than OAuth
-scope claims. Auth0 uses administrator-approved HTTPS Client ID Metadata
-Documents for MCP clients. The CIMD URL is the OAuth `client_id`; deployment
-imports trusted URLs idempotently, and only administrator-approved metadata
-documents may create MCP client registrations.
-All registered clients target the same canonical MCP resource and platform
-actor.
+scope claims. Auth0 registers a third-party MCP client automatically using
+the HTTPS URL of its Client ID Metadata Document (CIMD) as the OAuth
+`client_id`. Each user grants access separately. Registering a client
+confers no platform role or access to any user's account.
 
 Named MCP access tokens remain available as a secondary connection method for
 clients that require a manually supplied bearer credential.
