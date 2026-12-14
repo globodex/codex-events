@@ -114,9 +114,7 @@ When('I open the remembered Meetup Call for talks with the saved {string} sessio
   await signInAs(parsePersonaKey(personaKey), page)
   // Follow a shared workspace link before applying, keeping the denied read in the same browser session.
   await page.goto(`/account/events/${state.eventSlug}?tab=call-for-talks`)
-  await expect(page.getByText('Event workspace unavailable', { exact: true })).toBeVisible()
-  await page.getByRole('link', { name: /Codex Community Events Platform/ }).click()
-  await page.locator(`a[href="/events/${state.eventSlug}"]`).first().click()
+  await expect(page).toHaveURL(`/events/${state.eventSlug}`)
   const action = page.getByTestId('public-call-for-talks').getByRole('link', { name: 'Propose a talk' })
   await expect(action).toHaveAttribute('href', `/events/${state.eventSlug}/register?intent=talk-proposal`)
   await action.click()

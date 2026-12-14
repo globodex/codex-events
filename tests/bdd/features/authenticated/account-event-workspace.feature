@@ -27,6 +27,17 @@ Feature: Account event workspace browser topology
       | regular_user | e2e-judging-fixture-event        | judges       | rosters       |
       | judge        | e2e-judging-fixture-event        | judges       | rosters       |
 
+  Scenario Outline: A shared workspace link takes a signed-in visitor without event access to the public event
+    Given the saved "judge" local session state exists for account topology
+    When I follow the shared workspace link "<link>"
+    Then I should reach the public page for "participant-rejected-fixture-event"
+    And I should see the public event detail title "Participant Rejected Fixture Event"
+
+    Examples:
+      | link                                                                              |
+      | /account/events/participant-rejected-fixture-event                                |
+      | /account/events/participant-rejected-fixture-event?tab=teams&team=private#members |
+
   Scenario: a rejected participant Teams deep link returns the canonical forbidden code
     Given the saved "regular_user" local session state exists for account topology
     When I measure a forbidden direct account event "teams" tab for event slug "participant-rejected-fixture-event" as "regular_user" with page family "teams" expecting API error code "team_visibility_forbidden"

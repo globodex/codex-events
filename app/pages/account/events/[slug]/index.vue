@@ -231,25 +231,6 @@ const canViewParticipantsAndTeams = computed(() => {
       ? hasEventParticipantVisibilityAccess(actor.value, currentEvent.id)
       : false)
 })
-watch([entryPage, canAdmin, canJudge, canViewParticipantsAndTeams], ([page, canManage, canReview, canView]) => {
-  if (!page || !event.value) {
-    return
-  }
-
-  if (!canAccessAccountEventWorkspace({
-    hasAccessRecord: Boolean(page.access),
-    canJudge: canReview,
-    canManage,
-    canViewParticipantsAndTeams: canView
-  })) {
-    void navigateTo(`/events/${slug.value}`, {
-      redirectCode: 302,
-      replace: true
-    })
-    return
-  }
-}, { immediate: true })
-
 const workspaceBackLink = computed(() => getAccountEventWorkspaceBackLink({
   canManage: canAdmin.value,
   canViewParticipantsAndTeams: canViewParticipantsAndTeams.value
@@ -668,6 +649,22 @@ const shellRequest = computed(() => {
   if (shouldLoadAssignmentPage.value) return assignmentPageRequest
   return isDirectNonEntryNavigation.value ? selectedPageRequest.value : entryPageRequest
 })
+// A shared link can load either Overview or a specific tab as its first request.
+const redirectToPublicEvent = computed(() => {
+  const error = shellRequest.value?.error.value
+  if (error) return normalizeParticipantApiError(error).code === 'event_workspace_access_required'
+
+  return !!entryPage.value && !canAccessAccountEventWorkspace({
+    hasAccessRecord: Boolean(entryPage.value.access),
+    canJudge: canJudge.value,
+    canManage: canAdmin.value,
+    canViewParticipantsAndTeams: canViewParticipantsAndTeams.value
+  })
+})
+watch(redirectToPublicEvent, (redirect) => {
+  if (redirect) void navigateTo(`/events/${encodeURIComponent(slug.value)}`, { replace: true })
+}, { immediate: true })
+
 watchEffect(() => {
   const selectedPage = selectedPageRequest.value?.data.value
 
@@ -1194,7 +1191,7 @@ useSeoMeta({
 
 <template>
   <div
-    v-if="event"
+    v-if="event && !redirectToPublicEvent"
     class="relative isolate pb-16"
   >
     <div
@@ -2139,7 +2136,7 @@ useSeoMeta({
     />
   </AppContainer>
   <div
-    v-else-if="shellRequest?.isLoading.value"
+    v-else-if="redirectToPublicEvent || shellRequest?.isLoading.value"
     class="mx-auto max-w-3xl px-6 py-16 text-center text-sm text-muted"
   >
     Loading event…

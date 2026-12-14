@@ -702,6 +702,7 @@ describe('account event operations, submissions, and judging page reads', () => 
       const body = await response.json() as { data?: unknown }
 
       expect(response.status).toBe(403)
+      expect(body).toMatchObject({ error: { code: 'approved_user_required' } })
       expect(body.data).toBeUndefined()
     }
   )

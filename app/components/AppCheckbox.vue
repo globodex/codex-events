@@ -24,7 +24,7 @@ const id = useId()
       :aria-invalid="props.error ? true : undefined"
       :aria-labelledby="props.error ? id : undefined"
       :aria-describedby="props.error ? `${id}-error` : undefined"
-      class="mt-0.5 size-4 shrink-0 rounded border-default text-primary accent-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-60"
+      class="mt-0.5 size-4 shrink-0 rounded border-default text-primary accent-[var(--primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
     >
     <span>
       <span :id="id"><slot>{{ props.label }}</slot></span>

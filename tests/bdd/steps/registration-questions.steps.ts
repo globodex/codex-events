@@ -81,6 +81,12 @@ When('I agree to the event terms on my phone and miss the attendance checkbox', 
   const terms = group.getByRole('checkbox', { name: 'I agree to the Application Terms.' })
   await expect(terms).not.toBeChecked()
   await terms.check()
+  await expect(group.locator('[data-registration-field="termsAccepted"]')).toHaveCSS('box-shadow', 'none')
+  await expect(terms).toHaveCSS('outline-style', 'none')
+  await page.keyboard.press('Shift+Tab')
+  const attendance = group.getByRole('checkbox', { name: /attend in person/ })
+  await expect(attendance).toBeFocused()
+  await expect(attendance).toHaveCSS('outline-width', '2px')
   await register.click()
 })
 

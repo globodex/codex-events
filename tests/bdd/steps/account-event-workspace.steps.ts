@@ -151,6 +151,15 @@ Given('the saved {string} local session state exists for account topology', asyn
   await signInAs(parsePersonaKey(persona), page)
 })
 
+When('I follow the shared workspace link {string}', async ({ page }, link: string) => {
+  await page.goto(link)
+})
+
+Then('I should reach the public page for {string}', async ({ page }, slug: string) => {
+  await expect(page).toHaveURL(`/events/${slug}`)
+  await expect(page.getByText('Event workspace unavailable', { exact: true })).toHaveCount(0)
+})
+
 When('I warm and measure a direct account event {string} tab for event slug {string} as {string} with page family {string}', async ({ page }, tab: string, slug: string, persona: string, pageFamily: string) => {
   const personaKey = parsePersonaKey(persona)
   const tabLabel = tabLabels[tab]
@@ -560,6 +569,7 @@ Then('the forbidden account event topology should return the expected API error 
   const measurement = eventMeasurement(page)
   const { capture, selectedPath } = measurement
 
+  await expect(page.getByText('Event workspace unavailable', { exact: true })).toBeVisible()
   assertExactPathCount(capture, '/api/session', 1)
   assertExactPathCount(capture, selectedPath, 1)
   assertNoLegacyFanOut(capture)

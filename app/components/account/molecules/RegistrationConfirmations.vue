@@ -41,7 +41,7 @@ const completed = computed(() => props.items.filter(item => item.checked).length
         v-for="item in items"
         :key="item.document?.id ?? item.field"
         :data-registration-field="item.field"
-        class="flex items-center focus-within:ring-2 focus-within:ring-inset focus-within:ring-primary"
+        class="flex items-center"
         :class="{ 'bg-error/5': item.error }"
       >
         <AppCheckbox

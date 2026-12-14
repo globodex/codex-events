@@ -187,6 +187,11 @@ browser `console` error or page error fails the topology scenario; request
 failures are asserted by the individual topology scenario so intentional
 cancellation remains testable.
 
+Shared-link tests cover both Overview and direct links to tabs. A signed-in
+visitor without event access reaches the public event page. A participant who
+cannot open a particular tab stays in the workspace. Registration tests cover
+both pointer clicks and keyboard focus on required confirmations.
+
 Failures report the actual request counts, cancellation observations, media payload facts, phase timings, wall-clock budget, and observed duration. The journey uses the same storage state, actor resolution, authorization, and local D1 fixtures as the rest of the BDD suite.
 
 The canonical read-only account-workspace topology feature is tagged

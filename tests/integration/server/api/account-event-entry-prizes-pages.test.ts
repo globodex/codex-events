@@ -226,6 +226,7 @@ describe('account event entry and prizes page reads', () => {
 
     const deniedResponse = await harness.request('/api/account/events/denied-fixture/entry')
     expect(deniedResponse.status).toBe(403)
+    expect(await deniedResponse.json()).toMatchObject({ error: { code: 'event_workspace_access_required' } })
 
     await seedEvent(harness, {
       eventId: 'event_hidden',

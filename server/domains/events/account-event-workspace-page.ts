@@ -37,7 +37,7 @@ export async function assertAccountEventWorkspaceAccess(context: AccountEventPag
 
   assertGuard(access.application?.status === 'approved', {
     statusCode: 403,
-    code: 'event_workspace_access_required',
+    code: 'approved_user_required',
     message: 'This operation requires an approved participant application.',
     details: {
       eventId: context.event.id

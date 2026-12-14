@@ -339,6 +339,7 @@ required-document changes take effect on the next MCP request.
 
 ## Visibility Rules
 
+- A shared link to `/account/events/:slug` or one of its tabs requires sign-in first. If the event is public and the signed-in user lacks access to its workspace, the browser opens `/events/:slug` without the workspace tab, query or fragment. A restriction on one tab leaves the user in the workspace.
 - Users can view only their own application records.
 - Hidden events are not visible to public users, workspace users, approved participants, staff, or judges through public pages, participant account lists, or non-admin direct event reads.
 - Hidden events remain visible to event admins for that event and platform admins. The same rule covers Gallery lists, protected images, uploads, and moderation.
