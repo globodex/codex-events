@@ -83,10 +83,8 @@ async function openParticipantReviewView(page: Page, status: string) {
     throw new Error(`Unsupported admin application status assertion: ${status}`)
   }
 
-  await page.getByRole('button', {
-    name: participantViewLabel,
-    exact: false
-  }).click()
+  await page.getByRole('tabpanel', { name: 'Participants' })
+    .getByRole('button', { name: participantViewLabel }).click()
 }
 
 async function waitForAdminApplication(page: Page, applicationId: string) {

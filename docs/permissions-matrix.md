@@ -291,8 +291,8 @@ No other actor receives challenge content. This includes a user with a submitted
 | Action | Approved participant | Staff | Judge | Event admin | Platform admin |
 | --- | --- | --- | --- | --- | --- |
 | Read announcements, questions and answers | Yes | Yes | Yes | Yes | Yes |
-| Ask a question or subscribe to alerts | Yes | No | No | No | No |
-| Post an announcement or answer a question | No | Yes | No | Yes | Yes |
+| Ask a participant question or subscribe to alerts | Yes | No | No | No | No |
+| Post an announcement, answer a question or publish a complete Q&A | No | Yes | No | Yes | Yes |
 
 Permissions combine when a person holds more than one role. Each permission applies only to the event where the person holds it. Event visibility rules apply to every read. Only an open board accepts posts and delivers alerts. Withdrawing a registration ends participant access.
 

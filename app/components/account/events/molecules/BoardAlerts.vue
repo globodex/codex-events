@@ -22,13 +22,15 @@ async function toggleAlerts() {
       <AppButton
         color="neutral"
         variant="outline"
+        class="border-emerald-900/15 bg-white dark:border-emerald-200/20 dark:bg-[#181818]"
         size="sm"
         :icon="subscribed ? 'i-lucide-bell-ring' : 'i-lucide-bell'"
-        :label="subscribed ? 'Notifications on' : 'Notify me'"
         :aria-pressed="subscribed"
         :loading="requesting"
         @click="toggleAlerts"
-      />
+      >
+        <span :class="{ 'max-sm:sr-only': subscribed }">{{ subscribed ? 'Notifications on' : 'Notify me' }}</span>
+      </AppButton>
     </AppTooltip>
     <AppButton
       v-if="subscribed"

@@ -43,7 +43,7 @@ export const accountEventPageParamsSchema = routeSlugParamsSchema.extend({
 })
 
 export const accountEventPageQuerySchema = z.object({
-  boardRows: z.coerce.number().int().positive().optional(),
+  boardRows: z.coerce.number().int().nonnegative().optional(),
   selectedTeamSlug: z.string().trim().toLowerCase().min(1).max(120).optional(),
   participantSearch: z.string().trim().min(1).max(participantSearchMaxLength).optional(),
   participantRows: z.coerce.number().int().min(participantListStep).max(participantListMaxRows).optional(),

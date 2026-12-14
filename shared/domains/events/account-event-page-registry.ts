@@ -85,7 +85,7 @@ export function normalizeAccountEventPageQuery(
   const includeEventShell = query?.includeEventShell === true
 
   return {
-    ...(query?.boardRows ? { boardRows: query.boardRows } : {}),
+    ...(query?.boardRows !== undefined ? { boardRows: query.boardRows } : {}),
     ...(selectedTeamSlug ? { selectedTeamSlug } : {}),
     ...(participantSearch ? { participantSearch } : {}),
     // The first step is what the page lists without a value, so it is left out.
@@ -106,7 +106,7 @@ export function buildAccountEventPagePath(
   const normalizedQuery = normalizeAccountEventPageQuery(query)
   const searchParams = new URLSearchParams()
 
-  if (page === 'board' && normalizedQuery.boardRows) {
+  if (page === 'board' && normalizedQuery.boardRows !== undefined) {
     searchParams.set('boardRows', String(normalizedQuery.boardRows))
   }
 
@@ -160,7 +160,7 @@ export function buildAccountEventPageCacheKey(
     ? `:galleryRows=${normalizedQuery.galleryRows}`
     : ''
   const eventShellKey = normalizedQuery.includeEventShell ? ':includeEventShell' : ''
-  const boardRowsKey = page === 'board' && normalizedQuery.boardRows ? `:boardRows=${normalizedQuery.boardRows}` : ''
+  const boardRowsKey = page === 'board' && normalizedQuery.boardRows !== undefined ? `:boardRows=${normalizedQuery.boardRows}` : ''
   const queryKey = `${selectedTeamKey}${participantSearchKey}${participantRowsKey}${galleryViewKey}${galleryRowsKey}${boardRowsKey}${eventShellKey}`
 
   return `account-event-page:${slug}:${page}${queryKey}`

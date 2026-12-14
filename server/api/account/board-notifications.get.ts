@@ -30,7 +30,7 @@ export const applicationOperation = defineStructuredRouteOperation({
     answer: sql<string | null>`(
       SELECT max(${posts.answeredAt}) FROM ${posts}
       WHERE ${posts.eventId} = ${events.id} AND ${posts.authorUserId} = ${applications.userId}
-        AND ${posts.answeredAt} IS NOT NULL
+        AND ${posts.answeredAt} IS NOT NULL AND ${posts.isTeamQuestion} = 0
     )`
   }).from(applications).innerJoin(events, eq(events.id, applications.eventId))
     .where(and(eq(applications.userId, platformUser.id), eq(applications.status, 'approved'),

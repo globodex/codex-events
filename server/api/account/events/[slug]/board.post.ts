@@ -9,7 +9,7 @@ import { parseValidatedBody, parseValidatedParams } from '#server/http/validatio
 export const applicationOperation = defineStructuredRouteOperation({
   id: 'post.account.events.by-slug.board',
   domain: 'participation',
-  description: 'Post a question, announcement or staff answer on the event message board.',
+  description: 'Post a participant question, announcement, staff reply or staff-authored Q&A for an event.',
   rest: { method: 'POST', path: '/api/account/events/:slug/board' },
   input: { params: routeSlugParamsSchema, body: boardPostSchema },
   output: 'data',

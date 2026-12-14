@@ -12,7 +12,6 @@ describe('account event workspace tabs', () => {
       'overview': 'entry',
       'prizes': 'prizes',
       'program': 'program',
-      'board': 'board',
       'call-for-talks': 'entry',
       'gallery': 'gallery',
       'feedback': 'feedback',

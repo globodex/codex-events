@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { accountEventBoardPageSchema, type AccountEventBoardPage } from './board'
 import {
   customQuestionAnswersSchema,
   customQuestionDefinitionSchema
@@ -214,7 +215,6 @@ export const accountEventEntryTabs = [
   'overview',
   'prizes',
   'program',
-  'board',
   'call-for-talks',
   'gallery',
   'feedback',
@@ -269,6 +269,7 @@ export interface AccountEventEntryPage {
   talkProposalReviews: AccountEventEntryTalkProposalReview[]
   talkProposalReviewTotal: number
   participantRank: AccountEventEntryRankSummary | null
+  board: AccountEventBoardPage | null
   tabVisibility: AccountEventEntryTabVisibility
   applicationStatus: AccountOverviewApplicationStatus | null
   lumaSyncStatus: AccountOverviewLumaSyncStatus
@@ -492,6 +493,7 @@ export const accountEventEntryPageSchema = z.object({
   talkProposalReviews: z.array(accountEventEntryTalkProposalReviewSchema),
   talkProposalReviewTotal: z.number().int().nonnegative(),
   participantRank: accountEventEntryRankSummarySchema.nullable(),
+  board: accountEventBoardPageSchema.nullable(),
   tabVisibility: accountEventEntryTabVisibilitySchema,
   applicationStatus: accountOverviewApplicationStatusSchema.nullable(),
   lumaSyncStatus: accountOverviewLumaSyncStatusSchema,

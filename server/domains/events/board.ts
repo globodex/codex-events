@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, count, desc, eq, isNull, sql } from 'drizzle-orm'
 
 import type { BoardPost } from '#shared/domains/events/board'
 import { eventBoardPosts as posts } from '#server/database/schema'
@@ -8,6 +8,54 @@ import { getAccountEventPageAccess, type AccountEventPageContext } from './accou
 
 export function isBoardOpen({ event }: AccountEventPageContext) {
   return !event.hiddenAt && event.state !== 'draft' && event.state !== 'completed'
+}
+
+export function canReadBoard({ authorization, access }: AccountEventPageContext) {
+  return authorization.canViewParticipantsAndTeams || authorization.canReviewThroughAssignment
+    || access?.application?.status === 'approved'
+}
+
+// The workspace strip needs only the latest announcement and counts until someone expands it.
+export function loadBoardStrip(context: AccountEventPageContext) {
+  return canReadBoard(context) ? loadBoard(context, 0) : null
+}
+
+export async function loadBoard(context: AccountEventPageContext, rows: number) {
+  const { database, event, actor, authorization } = context
+  const message = { id: posts.id, body: posts.body, createdAt: posts.createdAt }
+  const newest = [desc(sql`coalesce(${posts.answeredAt}, ${posts.createdAt})`), desc(posts.id)]
+  const eventQuestions = and(eq(posts.eventId, event.id), eq(posts.kind, 'question'))
+  const announcementLimit = Math.max(1, rows)
+  const [{ application }, announcements, [counts], questions] = await Promise.all([
+    getAccountEventPageAccess(context),
+    database.select(message).from(posts)
+      .where(and(eq(posts.eventId, event.id), eq(posts.kind, 'announcement')))
+      .orderBy(...newest).limit(announcementLimit + 1),
+    database.select({
+      questionCount: count(),
+      unansweredCount: sql<number>`count(*) - count(${posts.answeredAt})`
+    }).from(posts).where(eventQuestions),
+    rows === 0
+      ? []
+      : database.select({
+          ...message,
+          isTeamQuestion: posts.isTeamQuestion,
+          mine: sql<boolean>`${posts.authorUserId} = ${actor.platformUser.id} AND ${posts.isTeamQuestion} = 0`.mapWith(Boolean),
+          answer: posts.answer,
+          answeredAt: posts.answeredAt
+        }).from(posts).where(eventQuestions)
+          .orderBy(...newest).limit(rows)
+  ])
+  return {
+    isOpen: isBoardOpen(context),
+    canPostAnnouncements: authorization.isStaff || authorization.isEventAdmin,
+    canAsk: application?.status === 'approved',
+    announcements: announcements.slice(0, announcementLimit),
+    hasMoreAnnouncements: announcements.length > announcementLimit,
+    questionCount: counts!.questionCount,
+    unansweredCount: counts!.unansweredCount,
+    questions
+  }
 }
 
 function requireOpenBoard(context: AccountEventPageContext) {
@@ -58,7 +106,11 @@ export async function publishBoardPost(context: AccountEventPageContext, post: B
 
   const id = crypto.randomUUID()
   await database.insert(posts).values({
-    id, eventId: event.id, authorUserId: userId, kind: post.kind, body: post.body, createdAt: now
+    id, eventId: event.id, authorUserId: userId, body: post.body, createdAt: now,
+    kind: post.kind === 'qa' ? 'question' : post.kind,
+    ...(post.kind === 'qa' && {
+      isTeamQuestion: true, answer: post.answer, answeredByUserId: userId, answeredAt: now
+    })
   })
   return { id }
 }

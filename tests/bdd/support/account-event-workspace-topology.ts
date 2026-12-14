@@ -23,7 +23,7 @@ export const accountEventPageKeys: Record<string, readonly string[]> = {
   entry: [
     'event', 'access', 'participation', 'participantCredits',
     'talkProposal', 'talkProposalReviews', 'talkProposalReviewTotal',
-    'participantRank', 'tabVisibility', 'applicationStatus', 'lumaSyncStatus'
+    'participantRank', 'board', 'tabVisibility', 'applicationStatus', 'lumaSyncStatus'
   ],
   prizes: ['event', 'prizes', 'winners', 'publishedProjects', 'participantRank', 'participantOutcome'],
   operations: [
@@ -44,7 +44,7 @@ export const accountEventPageKeys: Record<string, readonly string[]> = {
   ],
   rosters: ['publishedJudges', 'publishedStaff', 'roleAssignments', 'staffChallengeOptions', 'canManageRoles'],
   program: ['program', 'challenges'],
-  board: ['isOpen', 'canPostAnnouncements', 'canAsk', 'announcements', 'questions', 'hasMore'],
+  board: ['isOpen', 'canPostAnnouncements', 'canAsk', 'announcements', 'hasMoreAnnouncements', 'questionCount', 'unansweredCount', 'questions'],
   gallery: ['photos', 'canAddParticipantPhotos', 'mustFinishCheckInFlowToAddPhotos'],
   feedback: ['summary'],
   certificates: ['applications']

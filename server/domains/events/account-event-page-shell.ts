@@ -26,6 +26,7 @@ import {
   getAccountEventPageAccess,
   type AccountEventPageContext
 } from './account-event-page-context'
+import { loadBoardStrip } from './board'
 import { buildAccountEventTabVisibility } from './account-event-tab-visibility'
 
 function serializeShellAccess(
@@ -67,6 +68,7 @@ export async function loadAccountEventPageShell(
     access,
     tracks,
     imageOptions,
+    board,
     galleryExists,
     publishedPrize,
     publishedStaffAssignment,
@@ -75,6 +77,7 @@ export async function loadAccountEventPageShell(
     getAccountEventPageAccess(context),
     listEventTracks(context.database, context.event.id),
     getEventDisplayImageOptions(context.database),
+    loadBoardStrip(context),
     hasEventPhotos(context.database, context.event.id, photoViewer),
     context.database.query.prizes.findFirst({
       columns: { id: true },
@@ -133,6 +136,7 @@ export async function loadAccountEventPageShell(
   return {
     event,
     access: serializeShellAccess(context, application, access.memberships),
+    board,
     tabVisibility,
     applicationStatus: application?.status ?? null,
     lumaSyncStatus: application?.lumaSyncStatus ?? null

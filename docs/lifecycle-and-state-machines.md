@@ -165,7 +165,7 @@ Behavior:
 
 ### Event message board
 
-The board opens when registration opens and stays open through the remaining active event states, including after registration closes. The board is read-only for a draft, hidden or completed event, subject to event visibility. An unanswered question becomes answered when the first reply is saved. Another reply cannot replace it.
+The board opens when registration opens and stays open through the remaining active event states, including after registration closes. The board is read-only for a draft, hidden or completed event, subject to event visibility. A participant question becomes answered when the first reply is saved. A team-authored question and its answer are published in one write. Another reply cannot replace an existing answer.
 
 ### Hackathon Transitions
 

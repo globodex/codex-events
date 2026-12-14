@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import notifications from '../../../../server/api/account/board-notifications.get'
 import readBoard from '../../../../server/api/account/events/[slug]/board.get'
 import post from '../../../../server/api/account/events/[slug]/board.post'
+import entry from '../../../../server/api/account/events/[slug]/entry.get'
 import { eventRoleAssignments, events, userApplications, users } from '../../../../server/database/schema'
 import { createApiRouteTestHarness } from '../../../support/backend/api-route'
 import { stubAuth0Session } from '../../../support/backend/runtime'
@@ -25,6 +26,7 @@ describe('event message board', () => {
     harness = createApiRouteTestHarness({
       routes: [
         { method: 'get', path: route, handler: readBoard },
+        { method: 'get', path: '/api/account/events/:slug/entry', handler: entry },
         { method: 'post', path: route, handler: post },
         { method: 'get', path: alerts, handler: notifications }
       ],
@@ -81,7 +83,7 @@ describe('event message board', () => {
 
     const { page } = await read('bob')
     expect(page.questions).toEqual([{
-      id, body: question.body.trim(), mine: false, createdAt: expect.any(String),
+      id, body: question.body.trim(), mine: false, isTeamQuestion: false, createdAt: expect.any(String),
       answer: reply.body, answeredAt: expect.any(String)
     }])
     expect(page.announcements).toEqual([{ body: announcement.body, id: expect.any(String), createdAt: expect.any(String) }])
@@ -94,6 +96,31 @@ describe('event message board', () => {
         announcement: page.announcements[0].createdAt, answer: id === 'alice' ? page.questions[0].answeredAt : null
       }])
     }
+  })
+
+  test('publishes a complete team Q&A without a participant or a personal answer alert', async () => {
+    const pair = { kind: 'qa', body: 'Where is check-in?', answer: ' At the front desk. ' }
+    expect((await request('alice', pair)).status).toBe(403)
+    expect((await request('judge', pair)).status).toBe(403)
+    expect((await request('staff', { ...pair, answer: '  ' })).status).toBe(400)
+    expect((await request('admin', { ...pair, body: '' })).status).toBe(400)
+    expect((await request('staff', pair)).status).toBe(200)
+    const { page } = await read('alice')
+    expect(page.questions).toEqual([{
+      id: expect.any(String), createdAt: expect.any(String), answeredAt: expect.any(String),
+      body: pair.body, answer: pair.answer.trim(), isTeamQuestion: true, mine: false
+    }])
+    const secondAnswer = { kind: 'answer', body: 'More', questionId: page.questions[0].id }
+    expect((await request('admin', secondAnswer)).status).toBe(409)
+    await harness.database.insert(userApplications).values({ userId: 'admin', eventId: 'build-day', status: 'approved' })
+    expect((await request('admin', pair)).status).toBe(200)
+    expect((await read('admin')).page.questions.every((q: { mine: boolean }) => !q.mine)).toBe(true)
+    expect((await read('admin', alerts)).boards[0]).toMatchObject({ answer: null, announcement: null })
+    const path = '/api/account/events/build-day/entry'
+    expect((await read('pending', path)).page.board).toBeNull()
+    const strip = (await read('alice', path)).page.board
+    expect(strip).toMatchObject({ questionCount: 2, unansweredCount: 0, questions: [], announcements: [] })
+    expect((await read('alice', board + '?boardRows=0')).page).toEqual(strip)
   })
 
   test('enforces access on every read and write, including after withdrawal and hiding', async () => {
@@ -127,15 +154,18 @@ describe('event message board', () => {
     await request('staff', { kind: 'answer', questionId: id, body: 'By the stage.' })
     const data = await read('alice', board + '?boardRows=1&includeEventShell=true')
     expect(data.page.questions).toMatchObject([{ id, answer: 'By the stage.' }])
-    expect(data.shell.tabVisibility.availableTabs).toContain('board')
+    expect(data.shell.tabVisibility.availableTabs).not.toContain('board')
+    expect(data.shell.board).toMatchObject({
+      announcements: data.page.announcements, questions: [], questionCount: 2, unansweredCount: 1
+    })
     expect(data.page.announcements).toHaveLength(1)
-    expect(data.page.hasMore).toBe(true)
+    expect(data.page.hasMoreAnnouncements).toBe(true)
     const otherEvent = await read('platform', '/api/account/events/other-event/board')
     expect(otherEvent.page.announcements).toEqual([])
     await harness.database.update(events).set({ state: 'completed' })
     expect((await request('staff', announcement)).status).toBe(409)
     expect((await request('alice', question)).status).toBe(409)
     const completed = await read('alice')
-    expect(completed.page).toMatchObject({ isOpen: false, hasMore: false })
+    expect(completed.page).toMatchObject({ isOpen: false, hasMoreAnnouncements: false })
   })
 })

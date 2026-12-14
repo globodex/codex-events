@@ -776,6 +776,7 @@ export const eventBoardPosts = sqliteTable('event_board_posts', {
   eventId: text('event_id').notNull().references(() => events.id),
   authorUserId: text('author_user_id').notNull().references(() => users.id),
   kind: text('kind', { enum: ['announcement', 'question'] }).notNull(),
+  isTeamQuestion: integer('is_team_question', { mode: 'boolean' }).notNull().default(false),
   body: text('body').notNull(),
   createdAt: text('created_at').notNull(),
   answer: text('answer'),

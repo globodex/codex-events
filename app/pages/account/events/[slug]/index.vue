@@ -477,17 +477,36 @@ const programPageRequest = useAccountEventPageRequest<AccountEventAgendaPage>(sl
   query: pageState.queryForPage('program')
 })
 const programPage = computed(() => programPageRequest.data.value?.page)
-const boardRows = shallowRef(boardPageSize)
+const initialBoard = computed(() => (entryPage.value ?? pageShell.value)?.board)
+const boardRows = shallowRef(0)
+const boardStarted = shallowRef(false)
 const boardPageRequest = useAccountEventPageRequest<AccountEventBoardPage>(slug, 'board', {
-  enabled: () => activeSection.value === 'board',
-  query: () => ({
-    ...pageState.queryForPage('board'),
-    boardRows: boardRows.value
-  })
+  enabled: () => !!initialBoard.value && boardStarted.value,
+  query: () => ({ boardRows: boardRows.value })
 })
-const board = computed(() => boardPageRequest.data.value?.page)
-usePolling(boardPageRequest.refresh, () =>
-  activeSection.value === 'board' && board.value?.isOpen === true && !boardPageRequest.pending.value)
+const board = computed<AccountEventBoardPage | null | undefined>((previous) => {
+  if (!initialBoard.value || !boardStarted.value) return initialBoard.value
+  // Keep the latest announcement visible while the requested number of rows changes.
+  return boardPageRequest.data.value?.page ?? previous ?? initialBoard.value
+})
+
+// The first read is part of the workspace. Start a separate read only on a timer or user action.
+function refreshBoard(eventSlug = slug.value) {
+  if (eventSlug === slug.value) boardStarted.value = true
+  return boardPageRequest.refreshFor(eventSlug)
+}
+
+function showBoardDetails(expanded: boolean) {
+  boardRows.value = expanded ? boardPageSize : 0
+  boardStarted.value = true
+}
+
+watch([slug, entryPageRequest.authorizationGeneration], () => {
+  boardStarted.value = false
+  boardRows.value = 0
+})
+usePolling(refreshBoard, () =>
+  board.value?.isOpen === true && !boardPageRequest.pending.value && !boardPageRequest.error.value)
 
 // The sessions and the map are shown only while this person may still read them, so a program
 // that was loaded before a withdrawal is not shown.
@@ -632,7 +651,6 @@ const selectedPageRequest = computed(() => {
     case 'prizes': return prizesPageRequest
     case 'workspace': return workspacePageRequest
     case 'program': return programPageRequest
-    case 'board': return boardPageRequest
     case 'gallery': return galleryPageRequest
     case 'feedback': return feedbackPageRequest
     case 'judges':
@@ -780,10 +798,6 @@ const participantActivities = computed(() => {
 
   if (availableTabs.value.includes('program')) {
     activities.push({ label: 'Agenda', to: `/account/events/${slug.value}?tab=program` })
-  }
-
-  if (availableTabs.value.includes('board')) {
-    activities.push({ label: 'Message board', to: `/account/events/${slug.value}?tab=board` })
   }
 
   if (availableTabs.value.includes('gallery')) {
@@ -1286,6 +1300,26 @@ useSeoMeta({
     </section>
 
     <AppContainer class="relative z-10 max-w-none space-y-7 pt-6">
+      <AppAlert
+        v-if="board && boardPageRequest.error.value"
+        title="Event updates unavailable"
+        color="error"
+        :description="boardPageRequest.errorMessage.value"
+        :retry="boardPageRequest.refresh"
+      />
+      <LazyAccountEventBoard
+        v-else-if="board"
+        :key="event.id"
+        :event-id="event.id"
+        :slug="slug"
+        :page="board"
+        :pending="boardPageRequest.pending.value"
+        :open-questions="route.query.qa === 'open'"
+        @expand="showBoardDetails"
+        @posted="refreshBoard"
+        @more="boardRows += boardPageSize"
+      />
+
       <AppAlert
         v-if="getAccountEventPageForTab(activeSection) === 'entry' && entryPageRequest.error.value"
         color="error"
@@ -1852,43 +1886,6 @@ useSeoMeta({
         >
           Loading agenda…
         </p>
-      </section>
-
-      <section
-        v-else-if="activeSection === 'board'"
-        id="account-tab-panel-board"
-        role="tabpanel"
-        aria-labelledby="account-tab-board"
-      >
-        <AppAlert
-          v-if="boardPageRequest.error.value"
-          title="Message board unavailable"
-          color="error"
-          :description="boardPageRequest.errorMessage.value"
-          :retry="boardPageRequest.refresh"
-        />
-        <LazyAccountEventBoard
-          v-else-if="board"
-          :key="event.id"
-          :event-id="event.id"
-          :slug="slug"
-          :page="board"
-          :pending="boardPageRequest.pending.value"
-          @posted="boardPageRequest.refreshFor"
-          @more="boardRows += boardPageSize"
-        />
-        <div
-          v-else
-          role="status"
-          class="grid gap-5 lg:grid-cols-2"
-        >
-          <span class="sr-only">Loading message board…</span>
-          <div
-            v-for="column in 2"
-            :key="column"
-            class="h-52 rounded-xl bg-default/70 motion-safe:animate-pulse"
-          />
-        </div>
       </section>
 
       <section

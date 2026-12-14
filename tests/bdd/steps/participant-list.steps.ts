@@ -120,7 +120,8 @@ Then('the participant {string} should still be checked in after I reload the lis
 
 // A new registration is behind the New filter.
 Then('the pending participant {string} should have no check-in action', async ({ page }, participantName: string) => {
-  await page.getByRole('button', { name: /^New/ }).click()
+  await page.getByRole('tabpanel', { name: 'Participants' })
+    .getByRole('button', { name: /^New/ }).click()
   const row = participantRow(page, participantName)
 
   await expect(row).toBeVisible()

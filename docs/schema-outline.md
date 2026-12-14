@@ -307,12 +307,13 @@ It describes the intended persistent model at the level of entities, key fields,
 ### Key Fields
 
 - `id`, `event_id`, `author_user_id`
-- `kind` (`announcement` or `question`), `body`, `created_at`
+- `kind` (`announcement` or `question`), `body`, `created_at`, `is_team_question`
 - `answer`, `answered_by_user_id`, `answered_at`
 
 ### Constraints
 
 - Each post belongs to one event and one author. A question can have one answer. The three answer fields are either all present on a question or all absent.
+- `is_team_question` is true only for a question the team publishes together with its answer. The same person writes both parts. All other posts have this flag set to false.
 - Posts and answers contain 1 to 2,000 characters of trimmed plain text.
 - The board orders each kind by latest activity (answer time if present, otherwise creation time) and ID. A separate index covers answered questions by event, author and answer time.
 

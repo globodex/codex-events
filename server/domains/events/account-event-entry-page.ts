@@ -43,6 +43,7 @@ import {
   type AccountEventPageContext
 } from './account-event-page-context'
 import { defineAccountEventPageRoute } from './account-event-page-contract'
+import { loadBoardStrip } from './board'
 import { buildAccountEventTabVisibility } from './account-event-tab-visibility'
 import { resolveEventCertificateDateIso } from '#shared/domains/events/certificates'
 import { isApplicationEffectivelyCheckedIn } from '#shared/domains/applications/check-in'
@@ -273,6 +274,7 @@ export const accountEventEntryPageRoute = defineAccountEventPageRoute({
       roles,
       tracks,
       imageOptions,
+      board,
       galleryExists,
       publishedPrize,
       publishedStaffAssignment
@@ -287,6 +289,7 @@ export const accountEventEntryPageRoute = defineAccountEventPageRoute({
       }),
       listEventTracks(context.database, event.id),
       getEventDisplayImageOptions(context.database),
+      loadBoardStrip(context),
       hasEventPhotos(context.database, event.id, photoViewer),
       context.database.query.prizes.findFirst({
         columns: { id: true },
@@ -399,6 +402,7 @@ export const accountEventEntryPageRoute = defineAccountEventPageRoute({
       talkProposalReviews,
       talkProposalReviewTotal: talkProposalResult[1].pagination.total,
       participantRank: participation.rankSummary as AccountEventEntryRankSummary | null,
+      board,
       tabVisibility,
       applicationStatus: application?.status ?? null,
       lumaSyncStatus: application?.lumaSyncStatus ?? null,
