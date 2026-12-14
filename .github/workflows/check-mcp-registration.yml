@@ -1,0 +1,56 @@
+name: Check MCP registration
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Auth0 environment
+        type: choice
+        options: [test, production]
+        required: true
+      client:
+        description: Client metadata to verify
+        type: choice
+        options: [pi, codex, chatgpt]
+        required: true
+
+permissions: {}
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && (inputs.target == 'test' || inputs.target == 'production')
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target }}
+    timeout-minutes: 2
+    steps:
+      - name: Check tenant settings and preview client metadata in Auth0
+        env:
+          TENANT: ${{ vars.AUTH0_MANAGEMENT_DOMAIN }}
+          CLIENT: ${{ inputs.client }}
+          AUTH0_MGMT_CLIENT_ID: ${{ secrets.AUTH0_MGMT_CLIENT_ID }}
+          AUTH0_MGMT_CLIENT_SECRET: ${{ secrets.AUTH0_MGMT_CLIENT_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$CLIENT" in
+            pi) id=https://pi.dev/oauth/client.json ;;
+            codex) id=https://chatgpt.com/oauth/codex/client.json ;;
+            chatgpt) id=https://chatgpt.com/oauth/client.json ;;
+            *) exit 1 ;;
+          esac
+          [[ "$TENANT" =~ ^[a-zA-Z0-9.-]+\.auth0\.com$ ]]
+          api="https://$TENANT/api/v2"
+          token=$(jq -nc --arg audience "$api/" '{
+            client_id: env.AUTH0_MGMT_CLIENT_ID, client_secret: env.AUTH0_MGMT_CLIENT_SECRET,
+            audience: $audience, grant_type: "client_credentials"
+          }' | curl -fsS --json @- "https://$TENANT/oauth/token" | jq -er .access_token)
+          echo "::add-mask::$token"
+          curl -fsS -H "Authorization: Bearer $token" "$api/tenants/settings" |
+            jq -e '{cimd: .client_id_metadata_document_supported,
+              automatic: .client_id_metadata_document_dynamic_registration_supported,
+              dcr: .flags.enable_dynamic_client_registration} | ., (.cimd == true and .automatic == true and .dcr == false)'
+          jq -nc --arg id "$id" '{external_client_id: $id}' |
+            curl -sS -H "Authorization: Bearer $token" --json @- "$api/clients/cimd/preview" |
+            jq -e --arg id "$id" '{valid: .validation.valid, matches: (.mapped_fields.external_client_id == $id),
+              registeredBy: .external_metadata_created_by, error: .errorCode,
+              violations: [.validation.violations[]? | .code?]} | ., (.valid and .matches)'

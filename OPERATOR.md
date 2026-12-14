@@ -594,6 +594,13 @@ refreshes and leaves existing grants in place. Review registrations and
 revoke grants in Auth0. If the tenant reaches its application limit,
 review unused registrations or increase capacity.
 
+For an unknown client error, run **Actions → Check MCP registration** on
+`main`. Choose the environment and shared client ID. The workflow reads
+the tenant settings and asks Auth0 to preview the metadata. A valid preview
+confirms Auth0 can read the document. `registeredBy` shows `admin` for a
+manual import, `client` for automatic registration or `null` for a new ID.
+The check never imports a client. Verify sign-in separately.
+
 ### Refresh ChatGPT tools
 
 After deploying a change to tool names, schemas, annotations, OAuth metadata
