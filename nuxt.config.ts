@@ -158,7 +158,6 @@ export default defineNuxtConfig({
     optimizeDeps: {
       include: [
         '@internationalized/date',
-        '@vladmandic/face-api',
         '@vue/devtools-core',
         '@vue/devtools-kit',
         'lucide-vue-next',
@@ -176,6 +175,7 @@ export default defineNuxtConfig({
         'sortablejs',
         'highlight.js/lib/common',
         'md-editor-v3',
+        'onnxruntime-web/wasm',
         'prettier/plugins/markdown',
         'prettier/standalone',
         'screenfull',

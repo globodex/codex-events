@@ -368,7 +368,9 @@ On the Legal settings tab (you need to save each content separately):
 3. Publish the Platform Terms.
 4. Accept the current Privacy Policy and Platform Terms when prompted.
 
-Review optional gallery face search with your privacy contact before rollout, including how it processes other people in group photos. Describe this in your Privacy Policy. The browser checks visible event photos on request and keeps a face pattern for the account and event until the person chooses "Forget my face" or the browser clears site data. The service receives no selfie, pattern or matches.
+Review optional gallery face search with your privacy contact before rollout, including how it processes other people in group photos. Describe this in your Privacy Policy. The browser checks visible event photos on request and saves a face pattern for the account and event. People can remove it with "Forget my face" or by clearing site data. The service receives no selfie, pattern or matches.
+
+The app serves the WebAssembly runtime and both OpenCV models from its own domain. A change to an incompatible recognition model requires a new selfie. The browser removes an incompatible pattern when the person opens that event’s gallery.
 
 The imprint should include the platform operator details, postal address, legal and privacy contacts, accepted contact languages, platform purpose, editorial focus, and any jurisdiction-specific disclosures.
 

@@ -5,6 +5,9 @@ import type { FaceCheck, FaceReply } from '~/domains/events/gallery-face.worker'
 import { listAllPaginatedItems, type ApiListResponse } from '~/lib/api'
 import { createAbortError, throwIfAborted } from '~/lib/request-cancellation'
 
+// Other recognition models can also produce 128 numbers. Only SFace patterns are comparable.
+type SavedFace = { sface: Float32Array }
+
 function checkFace(worker: Worker, check: FaceCheck, signal: AbortSignal) {
   throwIfAborted(signal)
   return new Promise<FaceReply>((resolve, reject) => {
@@ -41,6 +44,7 @@ export function useGalleryFaceSearch(eventId: Ref<string>, enabled: Ref<boolean>
     return enabled.value && userId && eventId.value ? ['gallery-face', userId, eventId.value] : null
   })
   const saved = ref(false)
+  const needsNewSelfie = ref(false)
   const open = ref(false)
   const busy = ref(false)
   const progress = ref(0)
@@ -63,17 +67,23 @@ export function useGalleryFaceSearch(eventId: Ref<string>, enabled: Ref<boolean>
   watch([storageKey, authorizationGeneration], async ([key], _, onCleanup) => {
     close()
     saved.value = false
+    needsNewSelfie.value = false
     if (!key) return
     let current = true
     onCleanup(() => {
       current = false
     })
     try {
-      const face = await get<Float32Array>(key)
-      if (current) saved.value = Boolean(face)
+      const face = await get<SavedFace>(key)
+      if (!current || !face) return
+      if (face.sface instanceof Float32Array) {
+        saved.value = true
+      } else {
+        needsNewSelfie.value = true
+        await del(key)
+      }
     } catch {
-      // Blocking browser storage must not prevent a participant from browsing the gallery.
-      if (current) saved.value = false
+      // The gallery remains usable when the browser blocks storage.
     }
   }, { immediate: true })
   useEventListener('pagehide', close)
@@ -159,11 +169,14 @@ export function useGalleryFaceSearch(eventId: Ref<string>, enabled: Ref<boolean>
           return
         }
         reference = result
-        await set(key, reference)
+        await set(key, { sface: reference } satisfies SavedFace)
       } else {
-        reference = await get<Float32Array>(key)
+        reference = (await get<SavedFace>(key))?.sface
       }
-      if (key === storageKey.value) saved.value = Boolean(reference)
+      if (key === storageKey.value) {
+        saved.value = Boolean(reference)
+        needsNewSelfie.value = false
+      }
       throwIfAborted(signal)
       if (reference) await scan(check, reference, signal)
     } catch {
@@ -176,5 +189,5 @@ export function useGalleryFaceSearch(eventId: Ref<string>, enabled: Ref<boolean>
     }
   }
 
-  return { saved, open, busy, progress, total, skipped, error, matches, search, close, forget }
+  return { saved, needsNewSelfie, open, busy, progress, total, skipped, error, matches, search, close, forget }
 }

@@ -367,29 +367,39 @@ Then('event staff should see {int} photo column(s) in the gallery of {string} on
   expect(await countPhotoColumnsOnPhone(browser, eventStaffPersona, eventSlug)).toBe(columnCount)
 })
 
-// Use the dependency’s demo photos for the real browser model. No test accounts supply a face.
 const galleryPath = '/account/events/gallery-pages-fixture-event?tab=gallery'
 const galleryImage = '**/photos/photo_gallery_pages_*/image?*'
-const groupPhoto = 'node_modules/@vladmandic/face-api/demo/sample1.jpg'
-const otherPhoto = 'node_modules/@vladmandic/face-api/demo/sample2.jpg'
+const selfiePhoto = 'tests/bdd/fixtures/grace_hopper.jpg'
+const otherPhoto = 'tests/bdd/fixtures/astronaut.png'
 
-async function selfie(page: Page) {
-  const crop = await page.evaluate(async (source) => {
-    const image = new Image()
-    image.src = 'data:image/jpeg;base64,' + source
-    await image.decode()
+// Exercise the real models on two public domain portraits, with the selfie at a different scale.
+async function groupPhoto(page: Page) {
+  const sources = [
+    `data:image/png;base64,${readFileSync(otherPhoto, 'base64')}`,
+    `data:image/jpeg;base64,${readFileSync(selfiePhoto, 'base64')}`
+  ]
+  const jpeg = await page.evaluate(async (photos) => {
     const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = 400
-    canvas.getContext('2d')!.drawImage(image, 298, 265, 400, 400, 0, 0, 400, 400)
+    canvas.width = 720
+    canvas.height = 360
+    for (const [index, src] of photos.entries()) {
+      const image = new Image()
+      image.src = src
+      await image.decode()
+      canvas.getContext('2d')!.drawImage(image, index * 360, 0, 360, 360)
+    }
     return canvas.toDataURL('image/jpeg', 0.9).split(',')[1]!
-  }, readFileSync(groupPhoto, 'base64'))
-  return { name: 'private-selfie.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(crop, 'base64') }
+  }, sources)
+  return { name: 'group.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpeg, 'base64') }
 }
 
 async function openGalleryForSearch(page: Page, persona: StablePersonaKey) {
+  const group = await groupPhoto(page)
   await page.route(galleryImage, (route) => {
     const url = route.request().url()
-    if (/_(130|participant|hidden)\/image/.test(url)) return route.fulfill({ path: groupPhoto })
+    if (/_(130|participant|hidden)\/image/.test(url)) {
+      return route.fulfill({ contentType: group.mimeType, body: group.buffer })
+    }
     if (url.includes('_001/image')) return route.fulfill({ path: otherPhoto })
     return route.fulfill({ contentType: 'image/png', body: png })
   })
@@ -405,6 +415,34 @@ Given('I open a long gallery with a group photo as a participant', ({ page }) =>
 Given('I open a long gallery with a group photo as event staff', ({ page }) =>
   openGalleryForSearch(page, eventStaffPersona))
 
+Given('my browser has an incompatible face pattern for this event', async ({ page }) => {
+  await page.goto('/')
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open('keyval-store')
+    request.onupgradeneeded = () => request.result.createObjectStore('keyval')
+    request.onerror = () => reject(request.error)
+    request.onsuccess = () => {
+      const tx = request.result.transaction('keyval', 'readwrite')
+      const key = ['gallery-face', 'user_regular_user', 'event_e2e_gallery_pages_fixture']
+      tx.objectStore('keyval').put(new Float32Array(128), key)
+      tx.oncomplete = () => resolve()
+      tx.onabort = () => reject(tx.error)
+      request.result.close()
+    }
+  }))
+})
+
+Then('the gallery asks me for a new selfie', async ({ page }) => {
+  await expect(gallery(page).getByRole('heading', { name: /new selfie/ })).toBeVisible()
+  await expect(gallery(page).getByRole('button', { name: 'Forget my face' })).toHaveCount(0)
+})
+
+Then('I can search with my new face after reloading the gallery', async ({ page }) => {
+  await page.reload()
+  await gallery(page).getByRole('button', { name: 'Photos of me' }).click()
+  await expect(listedPhotos(page)).toHaveCount(2, { timeout: 20_000 })
+})
+
 When('the camera is unavailable and I choose a selfie on this device', async ({ page }) => {
   await page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = async () => {
@@ -415,7 +453,7 @@ When('the camera is unavailable and I choose a selfie on this device', async ({ 
   await expect(gallery(page).getByRole('alert')).toContainText('camera access')
   const picker = page.waitForEvent('filechooser')
   await gallery(page).getByRole('button', { name: 'Choose photo' }).click()
-  await (await picker).setFiles(await selfie(page))
+  await (await picker).setFiles(selfiePhoto)
 })
 
 Then('I see my possible matches from both photo lists without sending my selfie or results', async ({ page }) => {
@@ -486,7 +524,7 @@ Then('I can stop a search and forget my face', async ({ page }) => {
 })
 
 When('I choose pictures with no face or several faces', async ({ page }) => {
-  for (const [file, problem] of [[photoFile('blank.png'), /clear face/], [groupPhoto, /more than one face/]] as const) {
+  for (const [file, problem] of [[photoFile('blank.png'), /clear face/], [await groupPhoto(page), /more than one face/]] as const) {
     await gallery(page).getByLabel('Choose a selfie').setInputFiles(file)
     await gallery(page).getByRole('button', { name: 'Save and search' }).click()
     await expect(gallery(page).getByRole('alert')).toHaveText(problem, { timeout: 10_000 })
@@ -505,13 +543,13 @@ Then('I can take a selfie instead and the camera stops', async ({ page }) => {
       const stream = canvas.captureStream(10)
       function draw() {
         if (!stream.active) return
-        canvas.getContext('2d')!.drawImage(image, 0, 0)
+        canvas.getContext('2d')!.drawImage(image, 0, 0, 400, 400)
         requestAnimationFrame(draw)
       }
       draw()
       return stream
     }
-  }, (await selfie(page)).buffer.toString('base64'))
+  }, readFileSync(selfiePhoto, 'base64'))
   await gallery(page).getByRole('button', { name: 'Use camera' }).click()
   const capture = gallery(page).getByRole('button', { name: 'Take selfie' })
   await expect(capture).toBeEnabled()

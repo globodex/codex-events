@@ -58,7 +58,7 @@ const isUploading = ref(false)
 const uploadingItems = ref(createEventGalleryUploadItems([]))
 const canSearch = computed(() => Boolean(props.page) && !props.loadErrorMessage)
 const {
-  saved, open: showMine, matches, busy, progress, total, skipped, error: searchError, search, close, forget
+  saved, needsNewSelfie, open: showMine, matches, busy, progress, total, skipped, error: searchError, search, close, forget
 } = useGalleryFaceSearch(eventId, canSearch)
 const photos = computed(() => showMine.value ? matches.value ?? [] : props.page?.photos ?? [])
 
@@ -350,6 +350,7 @@ function toggleHidden({ photo, value }: { photo: EventPhotoRecord, value: boolea
         </p>
         <GallerySelfie
           v-if="!saved"
+          :needs-new-selfie="needsNewSelfie"
           @confirm="search"
           @cancel="close"
           @retry="searchError = ''"

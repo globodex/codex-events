@@ -90,6 +90,15 @@ Feature: Participant photos
     Then I see my possible matches from both photo lists without sending my selfie or results
     And I can manage photos again when I leave my private matches
 
+  @task-543
+  Scenario: Set up a new selfie when the saved face is incompatible
+    Given my browser has an incompatible face pattern for this event
+    And I open a long gallery with a group photo as a participant
+    Then the gallery asks me for a new selfie
+    When the camera is unavailable and I choose a selfie on this device
+    Then I see my possible matches from both photo lists without sending my selfie or results
+    And I can search with my new face after reloading the gallery
+
   @task-536
   Scenario: Check my selfie before saving it
     Given I open a long gallery with a group photo as a participant

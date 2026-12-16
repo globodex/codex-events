@@ -8,8 +8,9 @@ This document defines the canonical technology stack for the Codex event platfor
 - `shadcn-vue` for the component primitive layer
 - `Tailwind CSS` for the interface styling system
 - `Storybook` for local previews of the Vue component library
-- `@vladmandic/face-api` with the TensorFlow.js WebAssembly backend for optional face matching in the browser for people with access to the account gallery. Vite bundles the worker, models and runtime locally. The browser stores one reference per account and event in IndexedDB through `idb-keyval`.
-- `Permissions-Policy` allows same-origin camera access. The gallery requests video only when the participant chooses the camera. Microphone and geolocation access remain disabled.
+- `onnxruntime-web/wasm` runs gallery face search in a browser worker. OpenCV’s YuNet detects faces and five landmarks. SFace compares aligned faces by cosine similarity. Vite bundles the runtime and both models as same-origin assets, loaded only when a person starts a search. The model sources and licenses are in `public/gallery-model-notices.txt`.
+- `idb-keyval` stores one SFace reference per account and event in IndexedDB. The stored record identifies the model. The gallery discards incompatible references on that device and asks for a new selfie.
+- `Permissions-Policy` allows same-origin camera access. The gallery requests video only when the person chooses the camera. Microphone and geolocation access remain disabled.
 - `Zod` for validation and data contracts
 - `Drizzle ORM` for database schema management and queries
 - `Vitest` for unit and integration testing

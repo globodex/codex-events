@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useEventListener } from '@vueuse/core'
 
+defineProps<{ needsNewSelfie: boolean }>()
 const emit = defineEmits<{ confirm: [image: Blob], cancel: [], retry: [] }>()
 const setup = useTemplateRef<HTMLElement>('setup')
 const picker = useTemplateRef<HTMLInputElement>('picker')
@@ -111,17 +112,19 @@ function capture() {
       name="i-lucide-scan-face"
       class="size-10 text-[40px] text-toned"
     />
-    <h3
-      v-if="stream"
-      class="text-lg font-semibold text-highlighted"
-    >
-      Center your face in the circle
-    </h3>
-    <h3
-      v-else
-      class="text-lg font-semibold text-highlighted"
-    >
-      {{ image ? 'Use this photo to find yourself?' : 'Take a selfie or choose a photo of just you' }}
+    <h3 class="text-lg font-semibold text-highlighted">
+      <template v-if="stream">
+        Center your face in the circle
+      </template>
+      <template v-else-if="image">
+        Use this photo to find yourself?
+      </template>
+      <template v-else-if="needsNewSelfie">
+        Take or choose a new selfie to use the updated search
+      </template>
+      <template v-else>
+        Take a selfie or choose a photo of just you
+      </template>
     </h3>
     <p class="max-w-sm text-sm text-muted">
       Use only your own photo. This browser compares your face with faces in the event photos.

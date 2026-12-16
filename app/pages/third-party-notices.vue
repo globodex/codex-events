@@ -79,6 +79,12 @@ useSeoMeta({
           <p class="text-sm text-neutral-700 dark:text-[#A3A3A3]">
             Each entry links back to the package source metadata. License text is shown when the installed package ships a bundled license file.
           </p>
+          <a
+            href="/gallery-model-notices.txt"
+            class="inline-block text-sm font-medium text-highlighted underline underline-offset-4"
+          >
+            Face search model and runtime licenses
+          </a>
         </div>
       </section>
 
