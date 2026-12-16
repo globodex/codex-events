@@ -299,13 +299,16 @@ When('I go to the next photo in the photo viewer', async ({ page }) => {
   await page.locator('.pswp__button--arrow--next').click()
 })
 
+// The viewer adds the full photo and starts listening for Escape after the opening animation.
+function openPicture(page: Page) {
+  return page.locator('.pswp__item[aria-hidden="false"] img:not(.pswp__img--placeholder)')
+}
+
 Then('the photo viewer should show the photo {string} as photo {int} of {int}', async ({ page }, fileName: string, photoNumber: number, listSize: number) => {
   const photoAddress = await photoLink(listedPhoto(page, fileName)).evaluate((link: HTMLAnchorElement) => link.href)
-  // The photo viewer marks the slide of the open photo with `aria-hidden="false"`.
-  const openPicture = page.locator('.pswp__item[aria-hidden="false"] img:not(.pswp__img--placeholder)')
 
   await expect(page.locator('.pswp__counter')).toHaveText(`${photoNumber} / ${listSize}`)
-  await expect(openPicture).toHaveJSProperty('src', photoAddress)
+  await expect(openPicture(page)).toHaveJSProperty('src', photoAddress)
 })
 
 /** Where a listed photo stands on the page, in px from the first photo of the list. The first photo is the top left corner of the mosaic. */
@@ -383,18 +386,24 @@ async function selfie(page: Page) {
   return { name: 'private-selfie.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(crop, 'base64') }
 }
 
-Given('I open a long gallery with a group photo as a participant', async ({ page }) => {
+async function openGalleryForSearch(page: Page, persona: StablePersonaKey) {
   await page.route(galleryImage, (route) => {
     const url = route.request().url()
-    if (/_(130|participant)\/image/.test(url)) return route.fulfill({ path: groupPhoto })
+    if (/_(130|participant|hidden)\/image/.test(url)) return route.fulfill({ path: groupPhoto })
     if (url.includes('_001/image')) return route.fulfill({ path: otherPhoto })
     return route.fulfill({ contentType: 'image/png', body: png })
   })
-  await signInAs('regular_user', page)
+  await signInAs(persona, page)
   const response = await page.goto(galleryPath)
   expect(response?.headers()['permissions-policy']).toBe('camera=(self), microphone=(), geolocation=()')
   await gallery(page).getByRole('button', { name: 'Find me in photos' }).click()
-})
+}
+
+Given('I open a long gallery with a group photo as a participant', ({ page }) =>
+  openGalleryForSearch(page, 'regular_user'))
+
+Given('I open a long gallery with a group photo as event staff', ({ page }) =>
+  openGalleryForSearch(page, eventStaffPersona))
 
 When('the camera is unavailable and I choose a selfie on this device', async ({ page }) => {
   await page.evaluate(() => {
@@ -424,11 +433,14 @@ Then('I see my possible matches from both photo lists without sending my selfie 
   expect(reads.every(r => r.method() === 'GET' && new URL(r.url()).origin === getBaseUrl())).toBe(true)
   const api = reads.map(r => r.url()).filter(url => url.includes('/api/') && !url.includes('/_nuxt_icon/'))
   expect(api.filter(url => url.includes('/photos?page='))).toHaveLength(2)
+  expect(api.some(url => url.includes('photo_gallery_pages_hidden'))).toBe(false)
   expect(api.filter(url => url.endsWith('/image?variant=preview&v=1'))).toHaveLength(131)
   expect(api).toHaveLength(133)
   await photoLink(listedPhotos(page).first()).click()
   await expect(page.locator('.pswp__counter')).toHaveText('1 / 2')
+  await expect(openPicture(page)).toBeVisible()
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
 Then('only my account in this event remembers my face', async ({ page }) => {
@@ -437,13 +449,27 @@ Then('only my account in this event remembers my face', async ({ page }) => {
   await signInAs('event_admin', page)
   await page.goto(galleryPath)
   await expect(gallery(page).getByRole('button', { name: 'Find me in photos' })).toBeVisible()
-  await signInAs('judge', page)
+  await signInAs(eventStaffPersona, page)
   await page.reload()
   await expect(gallery(page).getByRole('button', { name: 'Add photos' })).toBeVisible()
-  await expect(gallery(page).getByRole('button', { name: /Find me in photos|Photos of me/ })).toHaveCount(0)
+  await expect(gallery(page).getByRole('button', { name: 'Find me in photos' })).toBeVisible()
   await signInAs('regular_user', page)
   await page.reload()
   await expect(gallery(page).getByRole('button', { name: 'Photos of me' })).toHaveAttribute('aria-pressed', 'false')
+})
+
+Then('I can manage photos again when I leave my private matches', async ({ page }) => {
+  const panel = gallery(page)
+  const add = panel.getByRole('button', { name: 'Add photos' })
+  const remove = panel.getByRole('button', { name: 'Delete photo' })
+  await expect(add).toHaveCount(0)
+  await expect(remove).toHaveCount(0)
+  await expect(panel.getByRole('switch')).toHaveCount(0)
+  await photoListButton(page, 'From participants').click()
+  await expect(listedPhoto(page, 'hidden.jpg').getByText('Hidden', { exact: true })).toBeVisible()
+  await expect(add).toBeVisible()
+  await expect(remove.first()).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Photos of me' })).toHaveAttribute('aria-pressed', 'false')
 })
 
 Then('I can stop a search and forget my face', async ({ page }) => {

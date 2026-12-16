@@ -56,7 +56,7 @@ const mutationErrorMessage = ref('')
 const pendingPhotoChange = shallowRef<PendingGalleryPhotoChange | null>(null)
 const isUploading = ref(false)
 const uploadingItems = ref(createEventGalleryUploadItems([]))
-const canSearch = computed(() => Boolean(props.page) && !canManage.value && !props.loadErrorMessage)
+const canSearch = computed(() => Boolean(props.page) && !props.loadErrorMessage)
 const {
   saved, open: showMine, matches, busy, progress, total, skipped, error: searchError, search, close, forget
 } = useGalleryFaceSearch(eventId, canSearch)
@@ -98,10 +98,11 @@ const galleryFilterOptions = computed(() => {
   }))
 })
 const panelDescription = computed(() => {
+  if (showMine.value) return ''
   if (canManage.value) {
     return 'Before making a photo public, check that you can share it. Anyone can then download the original, including any saved location.'
   }
-  if (canAddParticipantPhotos.value && !showMine.value) {
+  if (canAddParticipantPhotos.value) {
     return 'Approved participants and the event team can see your photos. The team can make them public. Anyone who can see a photo can download the original, including any saved location.'
   }
   return ''
@@ -251,7 +252,7 @@ function toggleHidden({ photo, value }: { photo: EventPhotoRecord, value: boolea
     :photos="photos"
     :total-photo-count="galleryPhotoCount"
     :filter-options="galleryFilterOptions"
-    :can-manage="canManage"
+    :can-manage="canManage && !showMine"
     :can-add-photos="canUpload && !showMine"
     :list-note="showMine ? 'Possible matches. Only you can see this list.' : ''"
     :has-more-photos="props.hasMorePhotos && !showMine"
@@ -285,7 +286,7 @@ function toggleHidden({ photo, value }: { photo: EventPhotoRecord, value: boolea
       <AppFilterButton
         :pressed="showMine"
         :count="matches?.length"
-        :disabled="busy || isUploading"
+        :disabled="busy || isUploading || !!pendingPhotoChange"
         @click="search()"
       >
         <span class="inline-flex items-center gap-2">

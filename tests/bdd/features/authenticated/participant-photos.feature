@@ -83,6 +83,13 @@ Feature: Participant photos
     And only my account in this event remembers my face
     And I can stop a search and forget my face
 
+  @task-542
+  Scenario: Staff find their own photos without searching hidden photos
+    Given I open a long gallery with a group photo as event staff
+    When the camera is unavailable and I choose a selfie on this device
+    Then I see my possible matches from both photo lists without sending my selfie or results
+    And I can manage photos again when I leave my private matches
+
   @task-536
   Scenario: Check my selfie before saving it
     Given I open a long gallery with a group photo as a participant

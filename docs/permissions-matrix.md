@@ -301,7 +301,7 @@ Permissions combine when a person holds more than one role. Each permission appl
 | Action | Approved User | Staff | Judge | Event Admin | Platform Admin |
 | --- | --- | --- | --- | --- | --- |
 | View event photo gallery in the account workspace | Yes, without hidden photos | Yes | Yes | Yes | Yes |
-| Find my photos on this device | Yes, for photos the participant can view | No | No | No | No |
+| Find my photos on this device, excluding hidden photos | Yes | Yes | Yes | Yes | Yes |
 | Upload event gallery photos as the event team | No | Yes | Yes | Yes | Yes |
 | Add participant photos to the event gallery | Yes, in an event that allows participant photos, after finishing the check-in flow, up to 20 photos | No | No | No | No |
 | Update event gallery highlights | No | Yes | Yes | Yes | Yes |

@@ -368,7 +368,7 @@ On the Legal settings tab (you need to save each content separately):
 3. Publish the Platform Terms.
 4. Accept the current Privacy Policy and Platform Terms when prompted.
 
-Review optional gallery face search with your privacy contact before rollout, including how it processes other people in group photos. Describe this in your Privacy Policy. The browser checks visible event photos on request and keeps a face pattern for the account and event until the participant chooses "Forget my face" or the browser clears site data. The service receives no selfie, pattern or matches.
+Review optional gallery face search with your privacy contact before rollout, including how it processes other people in group photos. Describe this in your Privacy Policy. The browser checks visible event photos on request and keeps a face pattern for the account and event until the person chooses "Forget my face" or the browser clears site data. The service receives no selfie, pattern or matches.
 
 The imprint should include the platform operator details, postal address, legal and privacy contacts, accepted contact languages, platform purpose, editorial focus, and any jurisdiction-specific disclosures.
 

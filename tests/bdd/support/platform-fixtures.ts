@@ -1559,9 +1559,10 @@ function buildFixtureSql(personas: StablePersona[]) {
       ('application_gallery_pages_other', ${sqlLiteral(fixtureGalleryPagesEventId)}, ${sqlLiteral(eventAdminId)}, 'approved', ${sqlLiteral(fixtureTimestamp)}, ${sqlLiteral(fixtureTimestamp)}, ${sqlLiteral(fixtureTimestamp)})`,
     `insert into event_photos (
       id, event_id, uploaded_by_user_id, object_key, image_revision, file_name,
-      content_type, width, height, variants_stored_at, created_at, is_participant_upload
+      content_type, width, height, variants_stored_at, created_at, is_participant_upload, is_hidden
     ) values
-      ('photo_gallery_pages_participant', ${sqlLiteral(fixtureGalleryPagesEventId)}, ${sqlLiteral(regularUserId)}, 'events/gallery-pages/participant', 1, 'participant.jpg', 'image/jpeg', 1500, 1000, ${sqlLiteral(fixtureTimestamp)}, ${sqlLiteral(fixtureTimestamp)}, 1)`,
+      ('photo_gallery_pages_participant', ${sqlLiteral(fixtureGalleryPagesEventId)}, ${sqlLiteral(regularUserId)}, 'events/gallery-pages/participant', 1, 'participant.jpg', 'image/jpeg', 1500, 1000, ${sqlLiteral(fixtureTimestamp)}, ${sqlLiteral(fixtureTimestamp)}, 1, 0),
+      ('photo_gallery_pages_hidden', ${sqlLiteral(fixtureGalleryPagesEventId)}, ${sqlLiteral(regularUserId)}, 'events/gallery-pages/hidden', 1, 'hidden.jpg', 'image/jpeg', 1500, 1000, ${sqlLiteral(fixtureTimestamp)}, ${sqlLiteral(fixtureTimestamp)}, 1, 1)`,
     `insert into event_photos (
       id, event_id, uploaded_by_user_id, object_key, image_revision, file_name,
       content_type, width, height, variants_stored_at, created_at
