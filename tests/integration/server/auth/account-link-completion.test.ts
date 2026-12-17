@@ -180,18 +180,28 @@ describe('registration account linking with synthetic Auth0 identities', () => {
   })
 
   test.each([
-    ['wrong second identity', 'secondary', 'auth0|other', {}],
-    ['stale second identity', 'secondary', password, { auth_time: 1 }],
-    ['unverified second identity', 'secondary', password, { email_verified: false }],
-    ['wrong original identity', 'primary', 'google-oauth2|another', {}],
-    ['stale original identity', 'primary', google, { auth_time: 1 }]
-  ] as const)('%s returns to registration without linking', async (_case, step, subject, overrides) => {
+    ['wrong second identity', 'secondary', 'auth0|other', {}, 'mismatch'],
+    ['stale second identity', 'secondary', password, { auth_time: 1 }, 'login_failed'],
+    ['unverified second identity', 'secondary', password, { email_verified: false }, 'mismatch'],
+    ['wrong original identity', 'primary', 'google-oauth2|another', {}, 'mismatch'],
+    ['stale original identity', 'primary', google, { auth_time: 1 }, 'login_failed']
+  ] as const)('%s returns to registration without linking', async (_case, step, subject, overrides, error) => {
     const flow = await scenario(google, password)
     const initial = await flow.startRecovery()
     const location = step === 'primary' ? await flow.proof(initial, password, 'fixture-password') : initial
     const denial = await flow.proof(location, subject, step === 'primary' ? 'fixture-google' : 'fixture-password', overrides)
+    const params = new URL(denial, 'http://localhost').searchParams
+    expect(params.get('linkingError')).toBe(error)
+    expect(params.get('returnTo')).toBe(returnTo)
+    expect(flow.idp.linkRequests).toHaveLength(0)
+    expect(await flow.app.database.select().from(userAuthIdentities)).toHaveLength(1)
+  })
+
+  test('a sign-in just before the challenge is rejected even within the Auth0 clock tolerance', async () => {
+    const flow = await scenario(google, password)
+    const beforeChallenge = Math.floor(Date.now() / 1000) - 1
+    const denial = await flow.proof(await flow.startRecovery(), password, 'fixture-password', { auth_time: beforeChallenge })
     expect(denial).toContain('linkingError=mismatch')
-    expect(new URL(denial, 'http://localhost').searchParams.get('returnTo')).toBe(returnTo)
     expect(flow.idp.linkRequests).toHaveLength(0)
     expect(await flow.app.database.select().from(userAuthIdentities)).toHaveLength(1)
   })

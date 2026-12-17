@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook-vue/nuxt'
 import type { ButtonVariants } from '~/components/ui/button'
-import { Plus } from 'lucide-vue-next'
+import { Plus } from '@lucide/vue'
 import { Button } from '~/components/ui/button'
 
 const variants = [

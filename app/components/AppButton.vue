@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { HTMLAttributes } from 'vue'
 
-import { Loader2Icon } from 'lucide-vue-next'
+import { Loader2Icon } from '@lucide/vue'
 
 import { NuxtLink } from '#components'
 import { Button as UiButton } from '~/components/ui/button'

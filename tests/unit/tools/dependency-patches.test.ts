@@ -1,4 +1,9 @@
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { Linter } from 'eslint'
 import importX from 'eslint-plugin-import-x'
 import ts from 'typescript'
@@ -6,6 +11,26 @@ import { createVueLanguagePlugin, forEachEmbeddedCode, getDefaultCompilerOptions
 import { expect, test } from 'vitest'
 
 const require = createRequire(import.meta.url)
+
+test('node-pre-gyp can package and reinstall a local binding with tar 8', ({ onTestFinished }) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'codex-events-binding-'))
+  onTestFinished(() => rmSync(cwd, { recursive: true, force: true }))
+  const cli = require.resolve('@mapbox/node-pre-gyp/bin/node-pre-gyp')
+  const binding = join(cwd, 'lib', 'fixture.node')
+  mkdirSync(join(cwd, 'lib'))
+  writeFileSync(binding, 'fixture bytes')
+  writeFileSync(join(cwd, 'package.json'), JSON.stringify({
+    name: 'fixture',
+    version: '1.0.0',
+    main: 'index.js',
+    binary: { module_name: 'fixture', module_path: 'lib', host: pathToFileURL(join(cwd, 'build/stage')).href }
+  }))
+
+  execFileSync(process.execPath, [cli, 'package'], { cwd, stdio: 'pipe' })
+  rmSync(binding)
+  execFileSync(process.execPath, [cli, 'install'], { cwd, stdio: 'pipe' })
+  expect(readFileSync(binding, 'utf8')).toBe('fixture bytes')
+})
 
 test.each([
   ['ESM', importX],

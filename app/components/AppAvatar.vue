@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UserIcon } from 'lucide-vue-next'
+import { UserIcon } from '@lucide/vue'
 
 import { Avatar as UiAvatar, AvatarFallback as UiAvatarFallback } from '~/components/ui/avatar'
 import { cn } from '~/lib/utils'

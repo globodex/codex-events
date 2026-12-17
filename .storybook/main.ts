@@ -5,20 +5,11 @@ import { fileURLToPath } from 'node:url'
 process.env.CODEX_EVENTS_STORYBOOK = process.env.NODE_ENV === 'production' ? 'build' : 'dev'
 
 const config: StorybookConfig = {
-  framework: {
-    name: '@storybook-vue/nuxt',
-    options: { docgen: 'vue-component-meta' }
-  },
+  framework: '@storybook-vue/nuxt',
   stories: ['../stories/**/*.stories.ts'],
   addons: ['@storybook/addon-docs'],
   staticDirs: ['../public'],
-  viteFinal(config, { configType }) {
-    if (configType === 'DEVELOPMENT') {
-      // The Nuxt preset loads in production mode even when Vite serves previews.
-      config.mode = 'development'
-      config.define = { ...config.define, 'process.env.NODE_ENV': '"development"' }
-    }
-
+  viteFinal(config) {
     config.envPrefix = 'STORYBOOK_'
     config.resolve ??= {}
     const aliases = config.resolve.alias ?? []

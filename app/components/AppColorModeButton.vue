@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { MonitorIcon, MoonIcon, SunMediumIcon } from 'lucide-vue-next'
+import { MonitorIcon, MoonIcon, SunMediumIcon } from '@lucide/vue'
 
 const colorModeStorageKey = 'codex-events-color-mode'
 type ColorMode = 'dark' | 'light' | 'system'

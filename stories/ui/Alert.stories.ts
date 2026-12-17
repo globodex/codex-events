@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook-vue/nuxt'
-import { CircleAlert, Info } from 'lucide-vue-next'
+import { CircleAlert, Info } from '@lucide/vue'
 import { Alert, AlertDescription, AlertTitle } from '~/components/ui/alert'
 
 const meta = {

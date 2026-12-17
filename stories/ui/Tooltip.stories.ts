@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook-vue/nuxt'
-import { Copy } from 'lucide-vue-next'
+import { Copy } from '@lucide/vue'
 import { Button } from '~/components/ui/button'
 import { Tooltip, TooltipArrow, TooltipContent, TooltipProvider, TooltipTrigger } from '~/components/ui/tooltip'
 

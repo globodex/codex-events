@@ -7,7 +7,7 @@ This file is contributor-facing documentation for working on the `codex-events` 
 Required local tools:
 
 - Bun, matching the version pinned in `package.json`.
-- Node.js 24.11+ or 26+ for the lint and test tools.
+- Node.js 24.15+ or 26+ for the lint and test tools.
 - Backlog.md CLI, with the `backlog` command available on `PATH`.
 - Codex CLI for the default local sign-in flow.
 

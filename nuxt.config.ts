@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import tailwindcss from '@tailwindcss/vite'
-import { certificateHarfBuzzPlugin } from './tools/build/certificate-harfbuzz.ts'
 import { releaseScriptNamesPlugin } from './tools/build/release-script-names.ts'
 import { shouldUseLocalCodexAuth } from './tools/local-auth/mode.ts'
 
@@ -145,9 +144,6 @@ export default defineNuxtConfig({
 
   nitro: {
     ignore: localAuthFixtures ? ['routes/auth/link/**'] : [],
-    rollupConfig: {
-      plugins: [certificateHarfBuzzPlugin()]
-    },
     experimental: {
       wasm: true
     }
@@ -158,9 +154,7 @@ export default defineNuxtConfig({
     optimizeDeps: {
       include: [
         '@internationalized/date',
-        '@vue/devtools-core',
-        '@vue/devtools-kit',
-        'lucide-vue-next',
+        '@lucide/vue',
         'clsx',
         'tailwind-merge',
         'class-variance-authority',

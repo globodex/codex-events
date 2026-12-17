@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { LogOutIcon } from 'lucide-vue-next'
+import { LogOutIcon } from '@lucide/vue'
 import { authLogoutHref } from '#shared/domains/accounts/auth-navigation'
 import {
   DropdownMenu,
