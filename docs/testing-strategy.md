@@ -262,6 +262,8 @@ state.
   connection and required Luma email guards, paginated import and refresh,
   removal of guests that Luma no longer returns, failed fetches that keep the
   list, signed registration and status webhooks with duplicate deliveries,
+  scans before and after registration through credit redemption, recovery of
+  missed check-ins by refresh, early CSV scans, prevention of scan reuse,
   registration outcomes for missing, declined, waiting, and approved guests,
   approval and withdrawal reconciliation with the single-application matching
   rule, the absence of Luma decision sync, and guest data staying out of every

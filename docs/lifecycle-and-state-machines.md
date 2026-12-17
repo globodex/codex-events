@@ -357,7 +357,7 @@ An event with its check-in flow on gives every `approved` application one of two
 Position changes:
 
 - `check-in pending -> finished`
-  Actor: system, when a signed Luma check-in or a simplified claim is recorded.
+  Actor: system, when a signed Luma check-in or a simplified claim is recorded. In a guest-list event, a scan received through a webhook, guest-list refresh or CSV upload also finishes this step once the matching guest and registration are approved, in either order.
   Actor: staff, event admin, or platform admin recording a staff check-in.
   Actor: event admin or platform admin marking the participant joined.
 - `finished -> check-in pending`

@@ -9,6 +9,7 @@ import {
   serializeUserApplication
 } from '#server/domains/applications'
 import { finalizeUserApplicationReview } from '#server/domains/applications/review-finalization'
+import { applySavedLumaCheckIn } from '#server/domains/applications/luma-guest-list-sync'
 import { routeIdParamsSchema } from '#server/domains/events'
 import { parseValidatedParams } from '#server/http/validation'
 
@@ -93,7 +94,7 @@ export const applicationOperation = defineStructuredRouteOperation({
       rejectedCount += 1
     }
 
-    appliedApplications.push(serializeUserApplication({
+    const reviewed = await applySavedLumaCheckIn(database, event, {
       ...application,
       status: decision,
       preApprovalStatus: null,
@@ -101,7 +102,8 @@ export const applicationOperation = defineStructuredRouteOperation({
       reviewedAt,
       reviewedByUserId: actor.platformUser.id,
       updatedAt: finalizedReview.updatedAt
-    }, {
+    })
+    appliedApplications.push(serializeUserApplication(reviewed, {
       user: applicant ?? null
     }))
   }

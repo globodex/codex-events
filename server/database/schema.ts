@@ -708,7 +708,9 @@ export const eventLumaGuests = sqliteTable(
     email: text('email').notNull(),
     approvalStatus: text('approval_status').notNull(),
     syncedAt: text('synced_at').notNull(),
-    refreshRevision: integer('refresh_revision').notNull().default(0)
+    refreshRevision: integer('refresh_revision').notNull().default(0),
+    checkedInAt: text('checked_in_at'),
+    checkInApplied: integer('check_in_applied', { mode: 'boolean' }).notNull().default(false)
   },
   table => [
     primaryKey({ columns: [table.eventId, table.email] })

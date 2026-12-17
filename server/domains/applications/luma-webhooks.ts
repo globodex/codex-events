@@ -37,7 +37,9 @@ export interface LumaGuestCancellationEvent {
   approvalStatus: string
 }
 
-export type LumaGuestStatusEvent = LumaGuestCancellationEvent
+export interface LumaGuestStatusEvent extends LumaGuestCancellationEvent {
+  checkedInAt: string | null
+}
 
 // Luma sends `guest.registered` for a new registration and `guest.updated` for every later change.
 const lumaGuestStatusWebhookTypes = ['guest.registered', 'guest.updated']
@@ -421,6 +423,14 @@ export async function verifyLumaWebhookRequest(
   }
 }
 
+function readLumaCheckIn(data: unknown) {
+  return normalizeIsoTimestamp(firstString(
+    getNestedValue(data, ['guest', 'checked_in_at']),
+    getNestedValue(data, ['checked_in_at']),
+    firstLumaTicketCheckIn(getNestedValue(data, ['event_tickets']))
+  ))
+}
+
 export function extractLumaAttendanceCheckInEvent(rawBody: string): {
   envelope: LumaWebhookEnvelope
   attendanceEvent: LumaAttendanceCheckInEvent | null
@@ -434,21 +444,13 @@ export function extractLumaAttendanceCheckInEvent(rawBody: string): {
     }
   }
 
-  const checkedInAt = normalizeIsoTimestamp(
-    firstString(
-      getNestedValue(envelope.data, ['guest', 'checked_in_at']),
-      getNestedValue(envelope.data, ['checked_in_at']),
-      firstLumaTicketCheckIn(getNestedValue(envelope.data, ['event_tickets']))
-    )
-  )
-
   return {
     envelope,
     attendanceEvent: {
       eventApiId: readLumaEventApiId(envelope.data),
       guestId: readLumaGuestId(envelope.data),
       guestEmail: readLumaGuestEmail(envelope.data),
-      checkedInAt
+      checkedInAt: readLumaCheckIn(envelope.data)
     }
   }
 }
@@ -510,6 +512,7 @@ export function extractLumaGuestStatusEvent(rawBody: string): {
       eventApiId: readLumaEventApiId(envelope.data),
       guestId: readLumaGuestId(envelope.data),
       guestEmail: readLumaGuestEmail(envelope.data),
+      checkedInAt: readLumaCheckIn(envelope.data),
       approvalStatus
     }
   }

@@ -10,6 +10,7 @@ import { apiData } from '#server/http/api-response'
 import { isEventLinkedToLuma } from '#server/domains/applications/luma-config'
 import { assertLumaEmailFreeInEvent } from '#server/domains/applications/luma-email'
 import { findEventLumaGuestStanding } from '#server/domains/applications/luma-guest-list'
+import { applySavedLumaCheckIn } from '#server/domains/applications/luma-guest-list-sync'
 import { lookupLumaEventGuestByEmail } from '#server/domains/applications/luma-sync-queue'
 import {
   assertCurrentApplicationTermsAcceptance,
@@ -241,9 +242,8 @@ export const applicationOperation = defineStructuredRouteOperation({
     outcomeAt: submittedAt
   })
 
-  return apiData(serializeUserApplication({
-    ...applicationRecord
-  }, {
+  const registration = await applySavedLumaCheckIn(database, event, applicationRecord)
+  return apiData(serializeUserApplication(registration, {
     applicationTermsDocument: currentTermsDocument
   }))
 })

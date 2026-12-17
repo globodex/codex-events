@@ -2,18 +2,22 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { and, asc, eq } from 'drizzle-orm'
 
 import accountPatchHandler from '../../../../server/api/account.patch'
+import entryPageGetHandler from '../../../../server/api/account/events/[slug]/entry.get'
 import settingsPageGetHandler from '../../../../server/api/account/events/[slug]/settings.get'
 import stageApprovalHandler from '../../../../server/api/events/[eventId]/applications/[applicationId]/actions/approve.post'
 import undoWithdrawalHandler from '../../../../server/api/events/[eventId]/applications/[applicationId]/actions/undo-withdrawal.post'
 import applyStagedDecisionsHandler from '../../../../server/api/events/[eventId]/applications/actions/apply-staged-decisions.post'
 import applicationsPostHandler from '../../../../server/api/events/[eventId]/applications/index.post'
 import withdrawOwnApplicationHandler from '../../../../server/api/events/[eventId]/applications/me/actions/withdraw.post'
+import claimCreditHandler from '../../../../server/api/events/[eventId]/credits/[creditId]/actions/claim.post'
 import eventPatchHandler from '../../../../server/api/events/[eventId]/index.patch'
 import syncGuestListHandler from '../../../../server/api/events/[eventId]/luma/actions/sync-guest-list.post'
 import uploadGuestListHandler from '../../../../server/api/events/[eventId]/luma/actions/upload-guest-list.post'
 import lumaWebhookHandler from '../../../../server/api/public/events/[slug]/luma/webhooks.post'
 import {
   auditLogs,
+  eventCreditCodes,
+  eventCreditOffers,
   eventLumaGuests,
   eventRoleAssignments,
   events,
@@ -59,6 +63,8 @@ describe('TASK-443 Luma guest list', () => {
         { method: 'post', path: '/api/events/:eventId/luma/actions/upload-guest-list', handler: uploadGuestListHandler },
         { method: 'post', path: '/api/public/events/:slug/luma/webhooks', handler: lumaWebhookHandler },
         { method: 'post', path: '/api/events/:eventId/applications', handler: applicationsPostHandler },
+        { method: 'get', path: '/api/account/events/:slug/entry', handler: entryPageGetHandler },
+        { method: 'post', path: '/api/events/:eventId/credits/:creditId/actions/claim', handler: claimCreditHandler },
         { method: 'post', path: '/api/events/:eventId/applications/:applicationId/actions/undo-withdrawal', handler: undoWithdrawalHandler },
         { method: 'post', path: '/api/events/:eventId/applications/:applicationId/actions/approve', handler: stageApprovalHandler },
         { method: 'post', path: '/api/events/:eventId/applications/actions/apply-staged-decisions', handler: applyStagedDecisionsHandler },
@@ -177,13 +183,13 @@ describe('TASK-443 Luma guest list', () => {
     return (await harness.database.query.events.findFirst({ where: eq(events.id, 'event_1') }))!
   }
 
-  function lumaGuest(email: string, approvalStatus: string) {
+  function lumaGuest(email: string, approvalStatus: string, checkedInAt: string | null = null) {
     return {
       user_email: email,
       user_first_name: 'Ada',
       user_last_name: 'Lovelace',
       approval_status: approvalStatus,
-      event_tickets: [{ checked_in_at: null }]
+      event_tickets: [{ checked_in_at: checkedInAt }]
     }
   }
 
@@ -239,6 +245,119 @@ describe('TASK-443 Luma guest list', () => {
     stubAuth0Session(participantSession)
     return harness.request('/api/events/event_1/applications', { method: 'POST', body: JSON.stringify({}) })
   }
+
+  describe('Luma scans and credit access', () => {
+    const checkedInAt = '2026-11-28T08:45:00.000Z'
+    const guest = { email: 'guest@luma.example', approvalStatus: 'approved', checkedInAt }
+
+    async function createCreditEvent() {
+      const { harness } = await createContext({ checkInFlowEnabled: true })
+      await harness.database.insert(eventCreditOffers).values({
+        id: 'offer', eventId: 'event_1', name: 'Credits', description: 'Redeem your code.'
+      })
+      await harness.database.insert(eventCreditCodes).values({ id: 'code', creditOfferId: 'offer', value: 'TEST-CODE' })
+      return harness
+    }
+
+    async function overviewCredits(harness: Harness) {
+      stubAuth0Session(participantSession)
+      const response = await harness.request('/api/account/events/build-day/entry')
+      expect(response.status).toBe(200)
+      return (await response.json()).data.page.participantCredits
+    }
+
+    async function expectCreditAndOneCheckIn(harness: Harness) {
+      expect(await overviewCredits(harness)).toMatchObject([{ id: 'offer', availableCount: 1 }])
+      const claim = await harness.request('/api/events/event_1/credits/offer/actions/claim', { method: 'POST' })
+      expect(claim.status).toBe(200)
+      expect(await claim.json()).toMatchObject({ data: { claimedCode: { value: 'TEST-CODE' } } })
+      await deliverGuestWebhook(harness, 'guest.updated', { ...guest, checkedInAt: '2026-11-28T08:50:00.000Z' })
+      expect(await readApplication(harness, 'participant')).toMatchObject({ checkedInAt, checkInSource: 'luma' })
+      const records = await harness.database.select().from(auditLogs).where(eq(auditLogs.action, 'user_application.luma_check_in_recorded'))
+      expect(records).toHaveLength(1)
+    }
+
+    test('a scan before registration unlocks credits immediately, even after updates without a scan', async () => {
+      const harness = await createCreditEvent()
+      expect((await deliverGuestWebhook(harness, 'guest.updated', guest)).status).toBe(200)
+      await deliverGuestWebhook(harness, 'guest.updated', { ...guest, checkedInAt: undefined })
+      stubLumaGuestList([lumaGuest(guest.email, 'approved')])
+      expect((await syncGuestList(harness)).status).toBe(200)
+      expect(await readApplication(harness, 'participant')).toBeUndefined()
+
+      const response = await register(harness)
+      expect(await response.json()).toMatchObject({ data: { status: 'approved', checkedInAt, checkInSource: 'luma' } })
+      await expectCreditAndOneCheckIn(harness)
+    })
+
+    test.each(['webhook', 'refresh'])('a %s after registration unlocks credits once', async (source) => {
+      const harness = await createCreditEvent()
+      await saveGuests(harness, { [guest.email]: 'approved' })
+      expect((await register(harness)).status).toBe(200)
+      expect(await overviewCredits(harness)).toEqual([])
+
+      if (source === 'webhook') {
+        expect((await deliverGuestWebhook(harness, 'guest.updated', guest)).status).toBe(200)
+      } else {
+        stubAuth0Session(eventAdminSession)
+        stubLumaGuestList([lumaGuest('other@luma.example', 'approved')], [lumaGuest(guest.email, 'approved', checkedInAt)])
+        const refresh = await syncGuestList(harness)
+        expect(await refresh.json()).toMatchObject({ data: { checkedInApplicationCount: 1 } })
+      }
+      await expectCreditAndOneCheckIn(harness)
+    })
+
+    test('a refresh keeps the earliest scanned ticket for a later registration', async () => {
+      const { harness } = await createContext()
+      const entry = lumaGuest(guest.email, 'approved', '2026-11-28T08:50:00.000Z')
+      entry.event_tickets.push({ checked_in_at: null }, { checked_in_at: checkedInAt })
+      stubLumaGuestList([entry])
+      expect((await syncGuestList(harness)).status).toBe(200)
+      const registration = await register(harness)
+      expect(await registration.json()).toMatchObject({ data: { checkedInAt, checkInSource: 'luma' } })
+    })
+
+    test('a scan cannot replace a staff check-in or reverse an attendance override', async () => {
+      const harness = await createCreditEvent()
+      const staffTime = '2026-11-28T08:36:00.000Z'
+      await addApplication(harness, 'participant', 'approved', {
+        checkedInAt: staffTime, checkInSource: 'staff', checkInOverrideStatus: 'not_joined'
+      })
+      await deliverGuestWebhook(harness, 'guest.updated', guest)
+      expect(await readApplication(harness, 'participant')).toMatchObject({
+        checkedInAt: staffTime, checkInSource: 'staff', checkInOverrideStatus: 'not_joined'
+      })
+      expect(await overviewCredits(harness)).toEqual([])
+    })
+
+    test('a waiting registration receives the earlier ticket scan only when approved', async () => {
+      const { harness } = await createContext()
+      await deliverGuestWebhook(harness, 'guest.updated', { ...guest, approvalStatus: 'waitlist' })
+      expect(await (await register(harness)).json()).toMatchObject({ data: { status: 'submitted', checkedInAt: null } })
+      await deliverGuestWebhook(harness, 'guest.updated', { ...guest, checkedInAt: undefined })
+      expect(await readApplication(harness, 'participant')).toMatchObject({ status: 'approved', checkedInAt, checkInSource: 'luma' })
+    })
+
+    test('a guest scan cannot check in another account after the original participant withdraws', async () => {
+      const { harness } = await createContext()
+      await addParticipant(harness, 'first_account', guest.email, 'approved')
+      await deliverGuestWebhook(harness, 'guest.updated', guest)
+      expect(await readApplication(harness, 'first_account')).toMatchObject({ checkedInAt })
+      await harness.database.update(userApplications).set({ status: 'withdrawn' }).where(eq(userApplications.userId, 'first_account'))
+
+      expect(await (await register(harness)).json()).toMatchObject({ data: { status: 'approved', checkedInAt: null } })
+      await deliverGuestWebhook(harness, 'guest.updated', guest)
+      expect(await readApplication(harness, 'participant')).toMatchObject({ checkedInAt: null })
+    })
+
+    test('a scan for another event or guest cannot unlock this registration', async () => {
+      const { harness } = await createContext()
+      await saveGuests(harness, { [guest.email]: 'approved' })
+      await deliverGuestWebhook(harness, 'guest.updated', { ...guest, lumaEventId: 'evt-other' })
+      await deliverGuestWebhook(harness, 'guest.updated', { ...guest, email: 'another@luma.example' })
+      expect(await (await register(harness)).json()).toMatchObject({ data: { status: 'approved', checkedInAt: null } })
+    })
+  })
 
   describe('import and refresh', () => {
     test('imports every guest across pages, then a refresh updates and removes guests', async () => {
@@ -436,6 +555,16 @@ describe('TASK-443 Luma guest list', () => {
         expect(text).not.toContain('@luma.example')
         expect(text).not.toContain('+431234')
       }
+    })
+
+    test('keeps a CSV check-in for a guest who registers later without a Luma connection', async () => {
+      const { harness } = await createContext(unconnectedEvent)
+      const checkedInAt = '2026-11-28T08:45:00.000Z'
+      const upload = await uploadGuestList(harness, [`guest@luma.example,approved,${checkedInAt}`], 'email,approval_status,checked_in_at')
+      expect(await upload.json()).toMatchObject({ data: { checkedInApplicationCount: 0 } })
+      expect(await (await register(harness)).json()).toMatchObject({
+        data: { status: 'approved', checkedInAt, checkInSource: 'luma' }
+      })
     })
 
     test('records the Luma check-in of a guest once, with the time from the CSV, after confirming the registration', async () => {

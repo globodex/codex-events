@@ -18,7 +18,7 @@ import {
   type LumaGuestListEntry,
   type LumaGuestStanding
 } from '#server/domains/applications/luma-guest-list'
-import { normalizeLumaGuestStatus } from '#server/domains/applications/luma-webhooks'
+import { firstLumaTicketCheckIn, normalizeLumaGuestStatus } from '#server/domains/applications/luma-webhooks'
 import { approveSubmittedApplication } from '#server/domains/applications/review-finalization'
 import { normalizeLumaEmail } from '#server/domains/credits/simplified-claiming'
 import { ApiError } from '#server/http/api-error'
@@ -113,19 +113,33 @@ export async function applyLumaGuestWebhookUpdate(options: {
   guestEmail: string
   /** Normalized with `normalizeLumaGuestStatus`. */
   approvalStatus: string
+  checkedInAt: string | null
+  webhookId: string | null
 }) {
   const guest = {
     email: normalizeLumaEmail(options.guestEmail),
-    approvalStatus: options.approvalStatus
+    approvalStatus: options.approvalStatus,
+    checkedInAt: options.checkedInAt
   }
 
-  await upsertGuestListRows(options.database, [guest], new Date().toISOString(), guestListSource(options.event), false)
+  const [stored] = await upsertGuestListRows(
+    options.database,
+    [guest],
+    new Date().toISOString(),
+    guestListSource(options.event),
+    false
+  ).returning({ checkedInAt: eventLumaGuests.checkedInAt })
+  if (!stored) return
+
   await reconcileLumaGuestApplication({
     h3Event: options.h3Event,
     database: options.database,
     event: options.event,
     guestEmail: guest.email
   })
+  if (stored.checkedInAt && guest.approvalStatus === 'approved') {
+    await recordGuestListCheckIns(options.database, options.event, { guestEmail: guest.email, webhookId: options.webhookId })
+  }
 }
 
 async function fetchEventLumaGuestList(event: EventRecord, apiBaseUrl: string | undefined) {
@@ -140,7 +154,11 @@ async function fetchEventLumaGuestList(event: EventRecord, apiBaseUrl: string | 
   for (const lumaGuest of lumaGuests) {
     const email = normalizeLumaEmail(lumaGuest.user_email)
     // Luma always sends an approval status. An empty one is kept as it is and counts as waiting.
-    guests.set(email, { email, approvalStatus: normalizeLumaGuestStatus(lumaGuest.approval_status) ?? '' })
+    guests.set(email, {
+      email,
+      approvalStatus: normalizeLumaGuestStatus(lumaGuest.approval_status) ?? '',
+      checkedInAt: firstLumaTicketCheckIn(lumaGuest.event_tickets)
+    })
   }
 
   return [...guests.values()]
@@ -196,46 +214,65 @@ async function startGuestListRefresh(database: AppDatabase, event: EventRecord) 
 }
 
 /**
- * Records the Luma check-in of each guest whose approved application has no check-in yet, like the
- * Luma attendance webhook: with Luma's check-in time, the source `luma`, and an audit entry for each
- * application. A recorded check-in is never replaced or removed (`recordFirstApplicationCheckIn`).
- * Returns how many check-ins it recorded.
+ * Read the saved scan at the time of the attendance write. Either the scan or the registration
+ * can arrive first. Only the first writer to find both can record attendance and log it.
  */
-async function recordGuestListCheckIns(database: AppDatabase, event: EventRecord, revision: number, guests: LumaGuestListEntry[]) {
-  const checkIns = guests.flatMap(({ email, checkedInAt }) => checkedInAt ? [{ email, checkedInAt }] : [])
-  let recordedCount = 0
+async function recordGuestListCheckIns(
+  database: AppDatabase,
+  event: EventRecord,
+  target: { revision: number } | { applicationId: string } | { guestEmail: string, webhookId: string | null }
+) {
+  const guestCheckIn = sql<string | null>`(
+    select ${eventLumaGuests.checkedInAt} from ${eventLumaGuests}
+    where ${eventLumaGuests.eventId} = ${event.id}
+      and ${eventLumaGuests.email} = ${userApplications.activeLumaEmail}
+      and ${eventLumaGuests.approvalStatus} = 'approved'
+      and ${eventLumaGuests.checkInApplied} = false
+  )`
+  const source = guestListSource(event, 'revision' in target ? target.revision : undefined)
+  const recordedAt = new Date().toISOString()
+  const recorded = await database.update(userApplications)
+    .set({ checkedInAt: guestCheckIn, checkInSource: 'luma', updatedAt: recordedAt })
+    .where(and(
+      eq(userApplications.eventId, event.id),
+      'applicationId' in target ? eq(userApplications.id, target.applicationId) : undefined,
+      'guestEmail' in target ? eq(userApplications.activeLumaEmail, target.guestEmail) : undefined,
+      eq(userApplications.status, 'approved'),
+      isNull(userApplications.checkedInAt),
+      isNotNull(guestCheckIn),
+      exists(database.select({ id: events.id }).from(events).where(source))
+    ))
+    .returning({
+      id: userApplications.id,
+      checkedInAt: userApplications.checkedInAt,
+      checkInSource: userApplications.checkInSource,
+      updatedAt: userApplications.updatedAt
+    })
 
-  for (let index = 0; index < checkIns.length; index += 100) {
-    // The check-in time of the guest with the application's Luma email, or null without one.
-    const guestCheckIn = sql<string | null>`(
-      select json_extract(guest.value, '$.checkedInAt')
-      from json_each(${JSON.stringify(checkIns.slice(index, index + 100))}) as guest
-      where json_extract(guest.value, '$.email') = ${userApplications.activeLumaEmail}
-    )`
-    const recordedAt = new Date().toISOString()
-    const recorded = await database.update(userApplications)
-      .set({ checkedInAt: guestCheckIn, checkInSource: 'luma', updatedAt: recordedAt })
-      .where(and(
-        eq(userApplications.eventId, event.id),
-        eq(userApplications.status, 'approved'),
-        isNull(userApplications.checkedInAt),
-        isNotNull(guestCheckIn),
-        exists(database.select({ id: events.id }).from(events).where(guestListSource(event, revision)))
-      ))
-      .returning({ id: userApplications.id, checkedInAt: userApplications.checkedInAt })
-
-    const [first, ...rest] = recorded.map(application => buildAuditLogInsert(database, {
+  for (let index = 0; index < recorded.length; index += 100) {
+    const [first, ...rest] = recorded.slice(index, index + 100).map(application => buildAuditLogInsert(database, {
       entityType: 'user_application',
       entityId: application.id,
       action: 'user_application.luma_check_in_recorded',
-      metadata: { eventId: event.id, checkedInAt: application.checkedInAt, source: 'luma_guest_list' },
+      metadata: {
+        eventId: event.id,
+        checkedInAt: application.checkedInAt,
+        ...('webhookId' in target && target.webhookId ? { webhookId: target.webhookId } : { source: 'luma_guest_list' })
+      },
       createdAt: recordedAt
     }).query)
     if (first) await database.batch([first, ...rest])
-    recordedCount += recorded.length
   }
 
-  return recordedCount
+  return recorded
+}
+
+/** A guest scanned before registration gets the same attendance on their first approved response. */
+export async function applySavedLumaCheckIn(database: AppDatabase, event: EventRecord, application: typeof userApplications.$inferSelect) {
+  if (!event.lumaGuestListEnabled || application.status !== 'approved' || application.checkedInAt) return application
+
+  const [checkIn] = await recordGuestListCheckIns(database, event, { applicationId: application.id })
+  return checkIn ? { ...application, ...checkIn } : application
 }
 
 /**
@@ -278,13 +315,13 @@ async function publishGuestList(options: {
   }
 
   // After the approvals, so a guest whose application was just approved is checked in too.
-  const checkedInApplicationCount = await recordGuestListCheckIns(database, event, revision, guests)
+  const checkIns = await recordGuestListCheckIns(database, event, { revision })
 
   return {
     ...await countEventLumaGuests(database, event.id, source),
     approvedApplicationCount: applicationCounts.approved,
     withdrawnApplicationCount: applicationCounts.withdrawn,
-    checkedInApplicationCount
+    checkedInApplicationCount: checkIns.length
   }
 }
 

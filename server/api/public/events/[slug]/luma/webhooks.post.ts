@@ -44,29 +44,30 @@ async function refreshLumaGuestFromWebhook(
   h3Event: H3Event,
   database: AppDatabase,
   event: typeof events.$inferSelect,
-  rawBody: string
+  rawBody: string,
+  webhookId: string | null
 ) {
   const { guestStatusEvent } = extractLumaGuestStatusEvent(rawBody)
 
-  if (!guestStatusEvent || guestStatusEvent.eventApiId !== event.lumaEventApiId?.trim()) {
-    return
-  }
+  if (!guestStatusEvent) return false
+  if (guestStatusEvent.eventApiId !== event.lumaEventApiId?.trim()) return true
 
   const guestEmail = await resolveLumaAttendanceGuestEmail(h3Event, guestStatusEvent, {
     lumaApiKey: event.lumaApiKey
   })
 
-  if (!guestEmail) {
-    return
-  }
+  if (!guestEmail) return true
 
   await applyLumaGuestWebhookUpdate({
     h3Event,
     database,
     event,
     guestEmail,
-    approvalStatus: guestStatusEvent.approvalStatus
+    approvalStatus: guestStatusEvent.approvalStatus,
+    checkedInAt: isEventLumaAttendanceSyncEnabled(event) ? guestStatusEvent.checkedInAt : null,
+    webhookId
   })
+  return true
 }
 
 export default defineApiHandler(async (h3Event) => {
@@ -79,10 +80,8 @@ export default defineApiHandler(async (h3Event) => {
     webhookSecret: event.lumaWebhookSecret
   })
 
-  if (isEventLumaGuestListEnabled(event)) {
-    // The guest list handles registrations, approvals, and declines for this event.
-    // Check-ins continue below, after an approval had the chance to approve the application.
-    await refreshLumaGuestFromWebhook(h3Event, database, event, rawBody)
+  if (isEventLumaGuestListEnabled(event) && await refreshLumaGuestFromWebhook(h3Event, database, event, rawBody, webhookId)) {
+    return acknowledgeLumaWebhook()
   }
 
   const { envelope, cancellationEvent } = extractLumaGuestCancellationEvent(rawBody)

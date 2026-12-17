@@ -18,8 +18,8 @@ export interface LumaGuestListEntry {
   email: string
   /** Normalized with `normalizeLumaGuestStatus`. */
   approvalStatus: string
-  /** When Luma checked the guest in, as an ISO time. Only an uploaded guest CSV carries it. */
-  checkedInAt?: string | null
+  /** The guest may be scanned before they register on the platform. */
+  checkedInAt: string | null
 }
 
 /** What a Luma approval status means for a registration on the platform. */
@@ -160,12 +160,13 @@ export function guestDecisionGuard(event: GuestListSource, email: string, status
 export function upsertGuestListRows(database: AppDatabase, rows: LumaGuestListEntry[], syncedAt: string, source: SQL, fromRefresh: boolean) {
   return database.insert(eventLumaGuests).select(sql`
     select ${events.id}, json_extract(guest.value, '$.email'), json_extract(guest.value, '$.approvalStatus'),
-      ${syncedAt}, ${events.lumaGuestListRevision}
+      ${syncedAt}, ${events.lumaGuestListRevision}, json_extract(guest.value, '$.checkedInAt'), false
     from ${events}, json_each(${JSON.stringify(rows)}) as guest where ${source}
   `).onConflictDoUpdate({
     target: [eventLumaGuests.eventId, eventLumaGuests.email],
     set: {
       approvalStatus: sql`excluded.approval_status`,
+      checkedInAt: sql`coalesce(${eventLumaGuests.checkedInAt}, excluded.checked_in_at)`,
       syncedAt: sql`excluded.synced_at`,
       refreshRevision: sql`excluded.refresh_revision`
     },

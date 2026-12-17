@@ -687,6 +687,8 @@ It describes the intended persistent model at the level of entities, key fields,
 - `approval_status`
 - `synced_at`
 - `refresh_revision`
+- `checked_in_at`
+- `check_in_applied`
 
 ### Constraints
 
@@ -698,6 +700,7 @@ It describes the intended persistent model at the level of entities, key fields,
 - Rows are the private copy of an event's Luma guest list and exist only while the event has `luma_guest_list_enabled = true`.
 - `email` is the trimmed, lower-case Luma guest email. It is the only stored contact detail and it matches a participant through the user's saved `luma_email`, ignoring case.
 - `approval_status` stores the Luma approval status in lower case with underscores, for example `approved`, `pending_approval`, `waitlist`, `invited`, or `declined`.
+- `checked_in_at` holds the first nonempty Luma scan time for the guest. The update that checks in a matching application also sets `check_in_applied` on the guest. A withdrawal, restoration or change of Luma email cannot reuse that scan.
 - `synced_at` records when a guest-list refresh, an uploaded guest CSV, or a signed Luma webhook last wrote the row. Guest rows carry the current event refresh revision. A full refresh or upload replaces older rows and preserves webhook changes bearing its own revision.
 - No API response contains these rows. Event admins and platform admins read only aggregate counts.
 
