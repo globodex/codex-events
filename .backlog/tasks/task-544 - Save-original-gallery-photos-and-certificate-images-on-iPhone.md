@@ -5,10 +5,10 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-17T07:16:51Z'
-updated_date: '2026-12-17T07:31:37Z'
+updated_date: '2026-12-17T09:11:49Z'
 field_updated_at:
-  content: '2026-12-17T07:31:37.418Z'
   status: '2026-12-17T07:31:37.418Z'
+  content: '2026-12-17T09:11:49.288Z'
 labels: []
 dependencies: []
 modified_files:
@@ -67,6 +67,8 @@ People using an iPhone want to save an original event photo or certificate PNG t
 EventGalleryPhotoCard and the public certificate page keep their links, labels and icons. AppImageDownload wraps AppButton and takes the download URL, file name stem and label slot. It handles iPhone taps and uses the dialog pattern from AccountEventDetailsDialog for a full image that can be pressed and held. AppButton alone cannot show this image and the account dialog owns an unrelated agenda trigger.
 
 Safari on an isolated iPhone 16 simulator running iOS 26.2 saved a 1200 × 630 certificate PNG byte for byte. Both Save Image and touch-and-hold Save to Photos preserved all pixels in a 4579 × 4579 JPEG. Photos changed the JPEG file bytes. A separate WebKit run checked all five certificate types and their PDFs. Browser checks also covered a denied request, missing file sharing, an expired tap, Android and desktop.
+
+Released [v1.48.0](https://github.com/globodex/codex-events/releases/tag/v1.48.0) from 5ab93256. The [production deployment](https://github.com/globodex/codex-events/actions/runs/50017175812) passed. The live public and account galleries load the same iPhone action as certificates. In iPhone emulation the live Track Mentor preview handed the exact 1200 × 630 PNG to the test share handler. Cancelling opened the press-and-hold view without a download. The PDF link remained direct. An anonymous session returned 401 with private, no-store headers. Repeated public event requests went from a cache miss to a hit.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
