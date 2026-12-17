@@ -200,10 +200,10 @@ function highlightSwitchId(photoId: string) {
           </p>
         </div>
 
-        <AppButton
+        <AppImageDownload
           v-if="photo.originalUrl"
           :to="`${photo.originalUrl}&download=1`"
-          external
+          file-stem="gallery-photo"
           icon="i-lucide-download"
           color="neutral"
           variant="solid"

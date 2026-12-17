@@ -308,9 +308,9 @@ useHead(() => ({
             <span class="hidden sm:inline">PDF</span>
           </AppButton>
 
-          <AppButton
+          <AppImageDownload
             :to="`${certificateApiBasePath}/certificate.png${previewSearch ? `${previewSearch}&download=1` : '?download=1'}`"
-            external
+            :file-stem="`certificate-${slug}`"
             color="neutral"
             variant="ghost"
             icon="i-lucide-image"
@@ -320,7 +320,7 @@ useHead(() => ({
             title="Image"
           >
             <span class="hidden sm:inline">Image</span>
-          </AppButton>
+          </AppImageDownload>
 
           <AppButton
             :to="linkedInAddToProfileUrl"
