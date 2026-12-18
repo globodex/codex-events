@@ -1457,10 +1457,9 @@ function buildFixtureSql(personas: StablePersona[]) {
       id, event_id, user_id, status, submitted_at, created_at, updated_at
     ) values
       ('application_challenge_choice_fixture_regular_user', ${sqlLiteral(fixtureChallengeChoiceEventId)}, ${sqlLiteral(regularUserId)}, 'approved', ${sqlLiteral(fixtureTimestamp)}, ${sqlLiteral(fixtureTimestamp)}, ${sqlLiteral(fixtureTimestamp)})`,
-    // Two Build events for the credit claim scenarios. Both have the check-in flow on, no
-    // questions, and one credit offer. The old created_at keeps them at the end of the public
-    // event list.
-    // 1. Two codes that nobody has claimed. The regular user is confirmed and checked in, so
+    // Two Build events for the credit claim scenarios. Both have the check-in flow on and no
+    // questions. The old created_at keeps them at the end of the public event list.
+    // 1. A code offer and a link offer. The regular user is confirmed and checked in, so
     //    they can claim. The judge persona is confirmed and not checked in, so they cannot yet.
     // 2. One code that another participant has claimed, so no credits are left. The regular user
     //    is confirmed and checked in. The judge persona is confirmed and not checked in.
@@ -1484,10 +1483,12 @@ function buildFixtureSql(personas: StablePersona[]) {
       id, event_id, name, description, display_order, created_at, updated_at
     ) values
       ('offer_credit_claim_fixture', ${sqlLiteral(fixtureCreditClaimEventId)}, 'Codex event credit', 'Credit for checked-in participants.', 1, ${sqlLiteral(fixtureTimestamp)}, ${sqlLiteral(fixtureTimestamp)}),
+      ('offer_credit_link_fixture', ${sqlLiteral(fixtureCreditClaimEventId)}, 'Partner credit', 'Redeem on the partner site.', 2, ${sqlLiteral(fixtureTimestamp)}, ${sqlLiteral(fixtureTimestamp)}),
       ('offer_credit_sold_out_fixture', ${sqlLiteral(fixtureCreditSoldOutEventId)}, 'Codex event credit', 'Credit for checked-in participants.', 1, ${sqlLiteral(fixtureTimestamp)}, ${sqlLiteral(fixtureTimestamp)})`,
     `insert into event_credit_codes (id, credit_offer_id, value, claimed_by_user_id, claimed_at, created_at) values
       ('code_credit_claim_fixture_1', 'offer_credit_claim_fixture', 'BDD-CREDIT-CLAIM-1', null, null, ${sqlLiteral(fixtureTimestamp)}),
       ('code_credit_claim_fixture_2', 'offer_credit_claim_fixture', 'BDD-CREDIT-CLAIM-2', null, null, ${sqlLiteral(fixtureTimestamp)}),
+      ('code_credit_link_fixture', 'offer_credit_link_fixture', 'https://credits.example.test/redeem/bdd', null, null, ${sqlLiteral(fixtureTimestamp)}),
       ('code_credit_sold_out_fixture', 'offer_credit_sold_out_fixture', 'BDD-CREDIT-SOLD-OUT', ${sqlLiteral(judgingParticipantTwoId)}, ${sqlLiteral(fixtureTimestamp)}, ${sqlLiteral(fixtureTimestamp)})`,
     // Two Build events for the challenge scenarios. The old created_at keeps them at the end of
     // the public event list.

@@ -323,9 +323,9 @@ state.
   an offer. Server tests cover unfinished check-in after completion, the
   offers on the Overview tab before and after the check-in flow, and an offer
   without uploaded values. Browser scenarios run on dedicated fixture events
-  and cover a claim on the Overview tab, a participant who has not checked in
-  and sees no credits, and an offer with no credits left, which takes the place
-  of the next step while the Agenda tab stays open.
+  and cover a code shown on the Overview tab, a link that opens in a new tab
+  and stays available after reload, a participant who has not checked in and
+  sees no credits, and an offer with no credits left while the Agenda stays open.
 - Open track and challenge choice coverage includes choosing, changing, and
   clearing a choice with its audit records; refusal for a pending
   registration, a completed event, a draft, an unknown entry, a user without a

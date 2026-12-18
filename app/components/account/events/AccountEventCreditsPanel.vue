@@ -24,7 +24,7 @@ const toast = useToast()
 const shownOffers = shallowRef(props.offers)
 const claimPendingById = reactive<Record<string, boolean>>({})
 const claimErrorById = reactive<Record<string, string>>({})
-// A claimed code is hidden until the person asks to see it.
+// Show new codes immediately. On a later visit they start hidden.
 const revealedCodeIds = ref(new Set<string>())
 const hiddenCode = '•••• •••• ••••'
 
@@ -57,7 +57,12 @@ async function claimOffer(offerId: string) {
     )
 
     shownOffers.value = shownOffers.value.map(offer => offer.id === offerId ? response.data : offer)
-    toast.add({ title: 'Credit claimed', color: 'success' })
+    const { claimedCode } = response.data
+    if (claimedCode && isEventCreditLink(claimedCode.value)) {
+      window.open(claimedCode.value, '_blank', 'noopener,noreferrer')
+    } else if (claimedCode) {
+      revealedCodeIds.value.add(claimedCode.id)
+    }
   } catch (error) {
     claimErrorById[offerId] = normalizeEventCreditApiError(error).message
   } finally {
@@ -91,10 +96,10 @@ async function copyCode(value: string) {
     <template #header>
       <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 class="text-lg font-semibold text-highlighted">
-          Claim credits
+          Event credits
         </h2>
         <p class="text-sm text-muted">
-          One per person. Your code stays here after you claim it.
+          One per person per offer. Your link or code stays here.
         </p>
       </div>
     </template>
@@ -117,73 +122,62 @@ async function copyCode(value: string) {
           <h3 class="text-base font-semibold text-highlighted">
             {{ offer.name }}
           </h3>
-          <AppBadge
-            v-if="offer.claimedCode"
-            color="primary"
-            variant="soft"
+          <AppButton
+            v-if="offer.claimedCode && isEventCreditLink(offer.claimedCode.value)"
+            :to="offer.claimedCode.value"
+            external
+            target="_blank"
+            rel="noopener noreferrer"
+            trailing-icon="i-lucide-external-link"
+            size="sm"
+            class="ml-auto"
           >
-            Claimed
-          </AppBadge>
+            Open redemption page
+          </AppButton>
           <AppBadge
-            v-else-if="offer.availableCount === 0"
+            v-else-if="!offer.claimedCode && offer.availableCount === 0"
             color="neutral"
             variant="soft"
           >
             No credits left
           </AppBadge>
-          <AppBadge
-            v-else
-            color="success"
-            variant="soft"
-          >
-            Available
-          </AppBadge>
-          <!-- The button stays after a refused claim, so the person can try again. -->
-          <AppButton
-            v-if="!offer.claimedCode && offer.availableCount > 0"
-            color="primary"
-            size="sm"
-            class="ml-auto"
-            :loading="claimPendingById[offer.id]"
-            @click="claimOffer(offer.id)"
-          >
-            Claim credit
-          </AppButton>
+          <template v-else-if="!offer.claimedCode">
+            <AppBadge
+              color="success"
+              variant="soft"
+            >
+              Available
+            </AppBadge>
+            <AppButton
+              color="primary"
+              size="sm"
+              class="ml-auto"
+              :loading="claimPendingById[offer.id]"
+              @click="claimOffer(offer.id)"
+            >
+              Redeem credits
+            </AppButton>
+          </template>
         </div>
 
         <AppMarkdownRenderer :source="offer.description" />
 
         <div
-          v-if="offer.claimedCode"
+          v-if="offer.claimedCode && !isEventCreditLink(offer.claimedCode.value)"
           class="space-y-2"
         >
           <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
-            {{ isEventCreditLink(offer.claimedCode.value) ? 'Your link' : 'Your code' }}
+            Your code
           </p>
 
-          <AppButton
-            v-if="isEventCreditLink(offer.claimedCode.value)"
-            :to="offer.claimedCode.value"
-            color="neutral"
-            variant="soft"
-            external
-            trailing-icon="i-lucide-external-link"
-          >
-            Open link
-          </AppButton>
-
-          <div
-            v-else
-            class="flex flex-wrap items-center gap-3"
-          >
+          <div class="flex flex-wrap items-center gap-3">
             <code class="min-w-0 break-all font-mono text-sm text-highlighted">
               {{ revealedCodeIds.has(offer.claimedCode.id) ? offer.claimedCode.value : hiddenCode }}
             </code>
 
             <div class="flex shrink-0 items-center gap-2">
               <AppButton
-                color="neutral"
-                variant="soft"
+                color="primary"
                 size="sm"
                 icon="i-lucide-copy"
                 @click="copyCode(offer.claimedCode.value)"
@@ -218,7 +212,7 @@ async function copyCode(value: string) {
           v-else-if="claimErrorById[offer.id]"
           color="error"
           variant="soft"
-          title="Credit could not be claimed"
+          title="Could not redeem credits"
           :description="claimErrorById[offer.id]"
         />
       </article>
