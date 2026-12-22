@@ -70,10 +70,12 @@ When('I tick {string} and {string} for {string}', async ({ page }, first: string
 When('I agree to the event terms on my phone and miss the attendance checkbox', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 })
   const register = page.getByRole('button', { name: 'Register', exact: true })
-  await register.scrollIntoViewIfNeeded()
   const group = page.getByRole('group', { name: /Required confirmations/ })
+  // The height of the group depends on the system font, so center the group and not the button below it.
+  await group.evaluate(element => element.scrollIntoView({ block: 'center' }))
   await expect(group.getByRole('checkbox').first()).toBeInViewport({ ratio: 1 })
   await expect(group.getByRole('checkbox').last()).toBeInViewport({ ratio: 1 })
+  await expect(register).toBeInViewport({ ratio: 1 })
   await group.getByRole('button', { name: 'Read Application Terms' }).click()
   const dialog = page.getByRole('dialog', { name: 'Application Terms' })
   await expect(dialog).toContainText('Bring your event pass.')
