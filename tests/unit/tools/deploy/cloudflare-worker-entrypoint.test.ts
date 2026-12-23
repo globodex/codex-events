@@ -14,11 +14,11 @@ describe('Cloudflare Worker cache entrypoint topology', () => {
     expect(entrypointSource).toContain('ctx.exports.PublicCache.fetch')
     expect(entrypointSource).toContain('isPublicCacheableRequest(request)')
     expect(entrypointSource).toContain('buildPublicCacheRequest(request)')
-    expect(entrypointSource).toContain('return nitroHandler.fetch(request, env, ctx)')
+    expect(entrypointSource).toContain('return preventKeepingMissingBuildFile(request, await nitroHandler.fetch(request, env, ctx))')
   })
 
   test('does not route non-public requests through the cache entrypoint', () => {
-    expect(entrypointSource).toContain('return nitroHandler.fetch(request, env, ctx)')
+    expect(entrypointSource).toContain('return preventKeepingMissingBuildFile(request, await nitroHandler.fetch(request, env, ctx))')
     expect(entrypointSource).not.toContain('export const routes')
   })
 })
