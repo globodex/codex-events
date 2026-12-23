@@ -1337,6 +1337,54 @@ useSeoMeta({
         aria-labelledby="account-tab-overview"
         class="space-y-7"
       >
+        <section
+          v-if="ownCertificate"
+          data-testid="account-event-certificate-panel"
+          class="rounded-xl !border !border-black/8 !bg-white/78 !shadow-[0_12px_32px_-28px_rgba(15,23,42,0.5)] !backdrop-blur-xl dark:!border-white/[0.10] dark:!bg-[#151515]/64 px-5 py-5"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="space-y-1">
+              <h2 class="text-lg font-semibold text-highlighted dark:text-white">
+                {{ staffCertificate ? 'Your ' + certificateRoleDetails[staffCertificate.role].title : 'Your participation certificate' }}
+              </h2>
+              <p class="text-sm text-neutral-600 dark:text-[#A3A3A3]">
+                {{ ownCertificatePath
+                  ? 'Anyone with the link can view and download your certificate.'
+                  : 'Your certificate is hidden. Existing links will open again when you make it public.' }}
+              </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="flex items-center gap-2 px-2">
+                <label
+                  for="certificate-generation-toggle"
+                  class="text-sm font-medium text-highlighted dark:text-white"
+                >
+                  Public link
+                </label>
+                <UiSwitch
+                  id="certificate-generation-toggle"
+                  :model-value="Boolean(ownCertificatePath)"
+                  :disabled="isCertificateVisibilityPending"
+                  data-testid="certificate-generation-toggle"
+                  @update:model-value="setCertificatePublic"
+                />
+              </div>
+
+              <AppButton
+                v-if="ownCertificatePath"
+                :to="ownCertificatePath"
+                color="neutral"
+                variant="solid"
+                trailing-icon="i-lucide-arrow-up-right"
+                class="rounded-lg bg-black px-4 py-2 text-white hover:bg-black/90 hover:text-white dark:bg-white dark:text-black dark:hover:bg-[#ECECEC]"
+              >
+                View certificate
+              </AppButton>
+            </div>
+          </div>
+        </section>
+
         <!-- After check-in the event's credit offers stand below the next step with its activities. -->
         <AccountEventNextStepCard
           v-if="showNextStepCard || showEventTeamActivities"
@@ -1534,54 +1582,6 @@ useSeoMeta({
           :team-name="participantRankTeamName"
           :rank-summary="participationRank"
         />
-
-        <section
-          v-if="ownCertificate"
-          data-testid="account-event-certificate-panel"
-          class="rounded-xl !border !border-black/8 !bg-white/78 !shadow-[0_12px_32px_-28px_rgba(15,23,42,0.5)] !backdrop-blur-xl dark:!border-white/[0.10] dark:!bg-[#151515]/64 px-5 py-5"
-        >
-          <div class="flex flex-wrap items-center justify-between gap-4">
-            <div class="space-y-1">
-              <h2 class="text-lg font-semibold text-highlighted dark:text-white">
-                {{ staffCertificate ? 'Your ' + certificateRoleDetails[staffCertificate.role].title : 'Your participation certificate' }}
-              </h2>
-              <p class="text-sm text-neutral-600 dark:text-[#A3A3A3]">
-                {{ ownCertificatePath
-                  ? 'Anyone with the link can view and download your certificate.'
-                  : 'Your certificate is hidden. Existing links will open again when you make it public.' }}
-              </p>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-2">
-              <div class="flex items-center gap-2 px-2">
-                <label
-                  for="certificate-generation-toggle"
-                  class="text-sm font-medium text-highlighted dark:text-white"
-                >
-                  Public link
-                </label>
-                <UiSwitch
-                  id="certificate-generation-toggle"
-                  :model-value="Boolean(ownCertificatePath)"
-                  :disabled="isCertificateVisibilityPending"
-                  data-testid="certificate-generation-toggle"
-                  @update:model-value="setCertificatePublic"
-                />
-              </div>
-
-              <AppButton
-                v-if="ownCertificatePath"
-                :to="ownCertificatePath"
-                color="neutral"
-                variant="solid"
-                trailing-icon="i-lucide-arrow-up-right"
-                class="rounded-lg bg-black px-4 py-2 text-white hover:bg-black/90 hover:text-white dark:bg-white dark:text-black dark:hover:bg-[#ECECEC]"
-              >
-                View certificate
-              </AppButton>
-            </div>
-          </div>
-        </section>
 
         <EventOverviewPanel :description="event.description" />
 

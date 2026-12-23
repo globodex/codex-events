@@ -95,6 +95,7 @@ const fixtureChallengesDecks = [{
   resources: [{ id: 'guide', kind: 'link', title: 'Skill guide', url: 'https://example.com/skills' }]
 }]
 const fixtureStaffChallengeEventId = 'event_e2e_staff_challenge_fixture'
+const fixtureOwnCertificateEventId = 'event_e2e_own_certificate_fixture'
 const fixtureParticipantPhotosEventId = 'event_e2e_participant_photos_fixture'
 const fixtureParticipantPhotosBuilderEventId = 'event_e2e_participant_photos_builder_fixture'
 const fixtureGalleryPagesEventId = 'event_e2e_gallery_pages_fixture'
@@ -1594,6 +1595,24 @@ function buildFixtureSql(personas: StablePersona[]) {
       id, event_id, user_id, status, submitted_at, created_at, updated_at
     ) values
       ('application_staff_challenge_fixture_regular_user', ${sqlLiteral(fixtureStaffChallengeEventId)}, ${sqlLiteral(regularUserId)}, 'approved', ${sqlLiteral(fixtureTimestamp)}, ${sqlLiteral(fixtureTimestamp)}, ${sqlLiteral(fixtureTimestamp)})`,
+    // A completed Build event for the certificate scenarios. The judge persona is its staff and
+    // has no registration; the regular user is a checked-in participant. The challenges give the
+    // Overview tab other content, so a scenario can see that the certificate stands above it. The
+    // old created_at keeps the event at the end of the public event list.
+    `insert into events (
+      id, event_type, name, slug, description, city, country, address,
+      registration_opens_at, registration_closes_at, state, max_team_members,
+      agenda_items_json, challenges_json, created_by_user_id, created_at, updated_at
+    ) values
+      (${sqlLiteral(fixtureOwnCertificateEventId)}, 'build', 'Own Certificate Fixture Build', 'own-certificate-fixture-event', 'Build fixture for opening the own certificate.', 'Vienna', 'Austria', 'Fixture Venue', '2020-01-01T00:00:00.000Z', '2020-02-01T00:00:00.000Z', 'completed', 1, '[]', ${sqlLiteral(JSON.stringify(fixtureChallenges))}, ${sqlLiteral(eventAdminId)}, '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')`,
+    `insert into event_role_assignments (
+      id, event_id, user_id, role, is_in_judge_pool, is_staff, created_at
+    ) values
+      ('role_staff_own_certificate_fixture', ${sqlLiteral(fixtureOwnCertificateEventId)}, ${sqlLiteral(judgeId)}, 'staff', 0, 1, ${sqlLiteral(fixtureTimestamp)})`,
+    `insert into user_applications (
+      id, event_id, user_id, status, submitted_at, checked_in_at, check_in_source, created_at, updated_at
+    ) values
+      ('application_own_certificate_fixture_regular_user', ${sqlLiteral(fixtureOwnCertificateEventId)}, ${sqlLiteral(regularUserId)}, 'approved', ${sqlLiteral(fixtureTimestamp)}, ${sqlLiteral(fixtureTimestamp)}, 'staff', ${sqlLiteral(fixtureTimestamp)}, ${sqlLiteral(fixtureTimestamp)})`,
     `insert into event_terms_documents (
       id, event_id, document_type, version, title, content, published_at, created_at
     ) values
