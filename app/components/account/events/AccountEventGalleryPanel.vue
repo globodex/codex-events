@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { EventPhotoListView, EventPhotoRecord, EventPhotoUploadResult } from '#shared/domains/events/photos'
 import type { ApiDataResponse } from '~/lib/api'
-import type { PendingGalleryPhotoChange } from '~/domains/events/gallery'
+import type { EventGalleryUploadProgress, PendingGalleryPhotoChange } from '~/domains/events/gallery'
 import type { AccountEventGalleryPage } from '#shared/domains/events/account-event-gallery-page'
 
 import AccountEventNextStepNotice from '~/components/account/events/molecules/AccountEventNextStepNotice.vue'
@@ -10,7 +10,6 @@ import EventGalleryPanel from '~/components/events/EventGalleryPanel.vue'
 import { normalizeApiError } from '~/lib/api'
 import {
   createEventGalleryUploadBatches,
-  createEventGalleryUploadItems,
   describeEventGalleryUpload
 } from '~/domains/events/gallery'
 import { useApiClient } from '~/composables/useApiClient'
@@ -55,7 +54,7 @@ const listOfNewPhotos = computed<EventPhotoListView>(() => canManage.value ? 'ev
 const mutationErrorMessage = ref('')
 const pendingPhotoChange = shallowRef<PendingGalleryPhotoChange | null>(null)
 const isUploading = ref(false)
-const uploadingItems = ref(createEventGalleryUploadItems([]))
+const uploadProgress = ref<EventGalleryUploadProgress | null>(null)
 const canSearch = computed(() => Boolean(props.page) && !props.loadErrorMessage)
 const {
   saved, needsNewSelfie, open: showMine, matches, busy, progress, total, skipped, error: searchError, search, close, forget
@@ -128,7 +127,7 @@ async function uploadPhotos(files: File[]) {
   }
 
   mutationErrorMessage.value = ''
-  uploadingItems.value = createEventGalleryUploadItems(files)
+  uploadProgress.value = { uploadedCount: 0, totalCount: files.length }
   isUploading.value = true
   const eventSlug = props.eventSlug
   const targetEventId = eventId.value
@@ -154,7 +153,7 @@ async function uploadPhotos(files: File[]) {
       sentFileCount += batch.length
       addedCount += result.added.length
       skippedCount += result.skipped.length
-      uploadingItems.value = createEventGalleryUploadItems(files.slice(sentFileCount))
+      uploadProgress.value = { uploadedCount: sentFileCount, totalCount: files.length }
     }
 
     toast.add({
@@ -174,7 +173,7 @@ async function uploadPhotos(files: File[]) {
     } else if (addedCount > 0) {
       await props.refreshPage(eventSlug)
     }
-    uploadingItems.value = []
+    uploadProgress.value = null
     isUploading.value = false
   }
 }
@@ -264,7 +263,7 @@ function toggleHidden({ photo, value }: { photo: EventPhotoRecord, value: boolea
     :retry-load="() => props.refreshPage(props.eventSlug)"
     :mutation-error-message="mutationErrorMessage"
     :is-uploading="isUploading"
-    :uploading-items="uploadingItems"
+    :upload-progress="uploadProgress"
     :pending-change="pendingPhotoChange"
     add-button-label="Add photos"
     empty-state-title="No gallery photos yet"

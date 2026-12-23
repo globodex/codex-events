@@ -3,9 +3,10 @@ export interface PendingGalleryPhotoChange {
   action: 'delete' | 'public-visibility' | 'highlight' | 'hidden'
 }
 
-export interface EventGalleryUploadItem {
-  id: string
-  name: string
+/** How many photos of the running upload the server has received. */
+export interface EventGalleryUploadProgress {
+  uploadedCount: number
+  totalCount: number
 }
 
 /**
@@ -37,17 +38,6 @@ export function describeEventGalleryUpload(addedCount: number, skippedCount: num
 
 export const eventGalleryUploadMaxFilesPerRequest = 5
 export const eventGalleryUploadMaxBytesPerRequest = 50 * 1024 * 1024
-
-export function createEventGalleryUploadItems(files: Array<Pick<File, 'name'>>): EventGalleryUploadItem[] {
-  return files.map((file, index) => {
-    const normalizedName = file.name.trim() || `Photo ${index + 1}`
-
-    return {
-      id: `event-gallery-upload-${index}`,
-      name: normalizedName
-    }
-  })
-}
 
 export function createEventGalleryUploadBatches<T extends Pick<File, 'size'>>(files: T[]) {
   const batches: T[][] = []

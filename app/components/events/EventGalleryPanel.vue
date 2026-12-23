@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { EventPhotoRecord } from '#shared/domains/events/photos'
-import type { EventGalleryUploadItem, PendingGalleryPhotoChange } from '~/domains/events/gallery'
+import type { EventGalleryUploadProgress, PendingGalleryPhotoChange } from '~/domains/events/gallery'
 
 import 'photoswipe/style.css'
 
@@ -43,7 +43,7 @@ const props = withDefaults(defineProps<{
   retryLoad?: () => void
   mutationErrorMessage?: string
   isUploading?: boolean
-  uploadingItems?: EventGalleryUploadItem[]
+  uploadProgress?: EventGalleryUploadProgress | null
   pendingChange?: PendingGalleryPhotoChange | null
   addButtonLabel?: string
   emptyStateTitle?: string
@@ -66,7 +66,7 @@ const props = withDefaults(defineProps<{
   retryLoad: undefined,
   mutationErrorMessage: '',
   isUploading: false,
-  uploadingItems: () => [],
+  uploadProgress: null,
   pendingChange: null,
   addButtonLabel: 'Add photos',
   emptyStateTitle: 'No gallery photos yet',
@@ -108,7 +108,7 @@ const hasFilteredEmptyState = computed(() =>
 )
 const resolvedEmptyStateTitle = computed(() => hasFilteredEmptyState.value ? props.emptyFilteredStateTitle : props.emptyStateTitle)
 const resolvedEmptyStateDescription = computed(() => hasFilteredEmptyState.value ? props.emptyFilteredStateDescription : props.emptyStateDescription)
-const canUseEmptyUploadTarget = computed(() => props.canManage && !hasFilteredEmptyState.value)
+const canUseEmptyUploadTarget = computed(() => props.canManage && !hasFilteredEmptyState.value && !props.isUploading)
 
 /**
  * Asks for the next photos of the list on screen, as long as the list has more and no answer is on
@@ -445,7 +445,6 @@ watch(() => props.photos.length, (_photoCount, formerPhotoCount) => {
             : 'border-black/10 dark:border-white/[0.08]'"
           :role="canUseEmptyUploadTarget ? 'button' : undefined"
           :tabindex="canUseEmptyUploadTarget ? 0 : undefined"
-          :aria-disabled="canUseEmptyUploadTarget && isUploading ? 'true' : undefined"
           @click="openFilePickerFromEmptyState"
           @keydown.enter.prevent="openFilePickerFromEmptyState"
           @keydown.space.prevent="openFilePickerFromEmptyState"
@@ -454,28 +453,30 @@ watch(() => props.photos.length, (_photoCount, formerPhotoCount) => {
           @dragleave="onDropTargetDragLeave"
           @drop="onDropTargetDrop"
         >
-          <p class="text-base font-semibold text-highlighted">
-            {{ resolvedEmptyStateTitle }}
-          </p>
-          <p class="mt-2 text-sm text-muted">
-            {{ resolvedEmptyStateDescription }}
-          </p>
-          <p
-            v-if="canUseEmptyUploadTarget"
-            class="mt-3 text-[11px] font-medium uppercase tracking-[0.14em] text-muted"
-          >
-            {{ isDragTargetActive ? 'Drop JPEG or PNG files here.' : 'Drop JPEG or PNG files here, or click to choose.' }}
-          </p>
           <EventGalleryUploadStatus
-            v-if="uploadingItems.length > 0"
-            class="mx-auto mt-4 max-w-3xl text-left"
-            :items="uploadingItems"
+            v-if="uploadProgress"
+            class="mx-auto max-w-md"
+            :progress="uploadProgress"
           />
+          <template v-else>
+            <p class="text-base font-semibold text-highlighted">
+              {{ resolvedEmptyStateTitle }}
+            </p>
+            <p class="mt-2 text-sm text-muted">
+              {{ resolvedEmptyStateDescription }}
+            </p>
+            <p
+              v-if="canUseEmptyUploadTarget"
+              class="mt-3 text-[11px] font-medium uppercase tracking-[0.14em] text-muted"
+            >
+              {{ isDragTargetActive ? 'Drop JPEG or PNG files here.' : 'Drop JPEG or PNG files here, or click to choose.' }}
+            </p>
+          </template>
         </div>
 
         <EventGalleryUploadStatus
-          v-else-if="uploadingItems.length > 0"
-          :items="uploadingItems"
+          v-else-if="uploadProgress"
+          :progress="uploadProgress"
         />
 
         <div

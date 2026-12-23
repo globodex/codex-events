@@ -22,6 +22,18 @@ export const Empty: Story = { args: { photos: [] } }
 
 export const Loading: Story = { args: { photos: [], isLoading: true } }
 
+export const Uploading: Story = {
+  args: { canManage: true, canAddPhotos: true, isUploading: true, uploadProgress: { uploadedCount: 35, totalCount: 225 } }
+}
+
+export const UploadingFirstPhotos: Story = {
+  args: { ...Uploading.args, photos: [] }
+}
+
+export const UploadingFewPhotos: Story = {
+  args: { ...Uploading.args, photos: [], uploadProgress: { uploadedCount: 0, totalCount: 3 } }
+}
+
 export const Unavailable: Story = {
   args: { photos: [], loadErrorMessage: 'Gallery photos are unavailable. Try again later.' }
 }
