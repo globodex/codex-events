@@ -3,6 +3,7 @@ import { usePreferredReducedMotion } from '@vueuse/core'
 import type { EventCertificate } from '#shared/domains/events/certificates'
 import {
   buildEventCertificateLinkedInAddToProfileUrl,
+  buildEventCertificateLinkedInSharePostUrl,
   buildEventCertificatePath,
   buildEventCertificateSummary,
   buildEventCertificateVerificationText,
@@ -13,6 +14,7 @@ import {
 } from '#shared/domains/events/certificates'
 
 import EventCertificateCard from '~/components/public/events/EventCertificateCard.vue'
+import EventCertificateLinkedInDialog from '~/components/public/events/molecules/EventCertificateLinkedInDialog.vue'
 
 definePageMeta({
   layout: 'public'
@@ -105,6 +107,7 @@ const requestUrl = useRequestURL()
 const certificatePath = computed(() => buildEventCertificatePath(slug.value, userId.value))
 const certificateUrl = computed(() => new URL(`${certificatePath.value}${previewSearch.value}`, requestUrl.origin).toString())
 const linkedInAddToProfileUrl = computed(() => buildEventCertificateLinkedInAddToProfileUrl(certificate.value, certificateUrl.value))
+const linkedInSharePostUrl = computed(() => buildEventCertificateLinkedInSharePostUrl(certificateUrl.value))
 const shareCertificateUrl = computed(() => {
   if (certificateVariant.value !== 'normal') {
     return certificateUrl.value
@@ -322,21 +325,22 @@ useHead(() => ({
             <span class="hidden sm:inline">Image</span>
           </AppImageDownload>
 
-          <AppButton
-            :to="linkedInAddToProfileUrl"
-            external
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-linkedin"
-            class="certificate-action-button h-auto"
-            data-testid="certificate-add-linkedin"
-            aria-label="Add certificate to LinkedIn profile"
-            title="Add to LinkedIn"
-            target="_blank"
-            rel="noopener noreferrer"
+          <EventCertificateLinkedInDialog
+            :add-to-profile-url="linkedInAddToProfileUrl"
+            :share-post-url="linkedInSharePostUrl"
+            :certificate-image-url="certificateImageUrl"
           >
-            <span class="hidden sm:inline">Add to LinkedIn</span>
-          </AppButton>
+            <AppButton
+              color="neutral"
+              variant="ghost"
+              icon="i-lucide-linkedin"
+              class="certificate-action-button h-auto"
+              aria-label="Add to LinkedIn"
+              title="Add to LinkedIn"
+            >
+              <span class="hidden sm:inline">Add to LinkedIn</span>
+            </AppButton>
+          </EventCertificateLinkedInDialog>
         </div>
       </div>
 

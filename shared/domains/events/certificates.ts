@@ -161,6 +161,11 @@ export function buildEventCertificateLinkedInAddToProfileUrl(
   return `https://www.linkedin.com/profile/add?${params.toString()}`
 }
 
+/** LinkedIn takes the picture and the title of the post from the preview tags of the certificate page. */
+export function buildEventCertificateLinkedInSharePostUrl(certificateUrl: string) {
+  return `https://www.linkedin.com/sharing/share-offsite/?${new URLSearchParams({ url: certificateUrl })}`
+}
+
 export function buildEventCertificateVerificationText(certificateId: string) {
   return `This certificate is issued by the Codex Community Events Platform and can be verified here as certificate ${certificateId}.`
 }
