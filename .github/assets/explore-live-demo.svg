@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="218" height="48" viewBox="0 0 218 48" role="img" aria-label="Explore live demo">
+  <rect x="1" y="1" width="216" height="46" rx="10" fill="#4F46E5"/>
+  <text x="24" y="29.5" fill="#FFFFFF" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="16" font-weight="650">Explore live demo</text>
+  <path d="M174 24h18m-6-6 6 6-6 6" fill="none" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

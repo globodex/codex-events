@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 472 120" role="img" aria-label="Codex Events lockup">
+  <defs>
+    <linearGradient id="ce-d-tile" x1="0" y1="0" x2="84" y2="84" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#131932"/>
+      <stop offset="100%" stop-color="#090D1D"/>
+    </linearGradient>
+    <linearGradient id="ce-d-left" x1="16" y1="62" x2="36" y2="20" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#60A5FA"/>
+    </linearGradient>
+    <linearGradient id="ce-d-right" x1="40" y1="14" x2="68" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A78BFA"/>
+      <stop offset="100%" stop-color="#7C3AED"/>
+    </linearGradient>
+    <linearGradient id="ce-d-bot" x1="22" y1="66" x2="68" y2="66" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60A5FA"/>
+      <stop offset="100%" stop-color="#818CF8"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(16,18)">
+    <rect x="0" y="0" width="84" height="84" rx="22" fill="url(#ce-d-tile)"/>
+    <rect x="0.75" y="0.75" width="82.5" height="82.5" rx="21.25" fill="none" stroke="#818CF8" stroke-opacity="0.35" stroke-width="1.5"/>
+    <rect x="19" y="19" width="13.5" height="39" rx="6.75" transform="rotate(27 26 39)" fill="url(#ce-d-left)"/>
+    <rect x="49" y="13" width="13.5" height="42" rx="6.75" transform="rotate(-30 56 34)" fill="url(#ce-d-right)"/>
+    <rect x="23" y="57" width="44" height="13.5" rx="6.75" transform="rotate(-2 45 64)" fill="url(#ce-d-bot)"/>
+    <circle cx="42" cy="44" r="6" fill="#F8FAFC"/>
+  </g>
+  <text x="122" y="79" fill="#F8FAFC" font-family="system-ui, -apple-system, 'Segoe UI', 'Helvetica Neue', sans-serif" font-size="52" font-weight="650" letter-spacing="-1.2">Codex <tspan fill="#818CF8">Events</tspan></text>
+</svg>
